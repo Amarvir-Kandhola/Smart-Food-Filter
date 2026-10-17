@@ -1,4 +1,9 @@
-import axios from 'axios';
+import client from '../../api/client';
+
+const TYPING_FRAMES = ['Typing', 'Typing.', 'Typing..', 'Typing...'];
+// react-chatbot-kit rewrites a new bot message 750 ms after creating it; answering sooner gets overwritten
+const MIN_REPLY_DELAY_MS = 800;
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 class ActionProvider {
   constructor(createChatBotMessage, setStateFunc) {
@@ -6,61 +11,35 @@ class ActionProvider {
     this.setState = setStateFunc;
   }
 
-  async handleUserMessage(message) {
-    const loadingFrames = ["Typing", "Typing.", "Typing..", "Typing..."];
-    let frameIndex = 0;
-
-    // Initial loading message
-    const loadingMessage = this.createChatBotMessage(loadingFrames[frameIndex], {
-      withAvatar: true,
-    });
-
-    const messageId = Math.random().toString(); // Unique identifier for tracking
-    this.setState(prev => ({
+  replaceMessage(id, message) {
+    this.setState((prev) => ({
       ...prev,
-      messages: [...prev.messages, { ...loadingMessage, id: messageId }],
+      messages: prev.messages.map((msg) => (msg.id === id ? { ...msg, message } : msg)),
     }));
+  }
 
-    // Animate the loading text every 500ms
-    const intervalId = setInterval(() => {
-      frameIndex = (frameIndex + 1) % loadingFrames.length;
+  async handleUserMessage(message) {
+    const placeholder = this.createChatBotMessage(TYPING_FRAMES[0]);
+    this.setState((prev) => ({ ...prev, messages: [...prev.messages, placeholder] }));
 
-      this.setState(prev => ({
-        ...prev,
-        messages: prev.messages.map(msg =>
-          msg.id === messageId ? { ...msg, message: loadingFrames[frameIndex] } : msg
-        ),
-      }));
+    // Animate the placeholder while the local model generates an answer
+    let frame = 0;
+    const timer = setInterval(() => {
+      frame = (frame + 1) % TYPING_FRAMES.length;
+      this.replaceMessage(placeholder.id, TYPING_FRAMES[frame]);
     }, 500);
 
+    const minimumDelay = sleep(MIN_REPLY_DELAY_MS);
+    let reply;
     try {
-      const response = await axios.post('http://localhost:8000/api/v1/chatbot/ask', {
-        message: message,
-      });
-
-      clearInterval(intervalId); // Stop animation
-
-      // Replace loading message with real response
-      this.setState(prev => ({
-        ...prev,
-        messages: prev.messages.map(msg =>
-          msg.id === messageId
-            ? { ...msg, message: response.data.response, loading: false }
-            : msg
-        ),
-      }));
+      const { data } = await client.post('/chatbot/ask', { message }, { timeout: 0 });
+      reply = data.response;
     } catch (error) {
-      clearInterval(intervalId); // Stop animation
-
-      this.setState(prev => ({
-        ...prev,
-        messages: prev.messages.map(msg =>
-          msg.id === messageId
-            ? { ...msg, message: "Sorry, something went wrong. Please try again later.", loading: false }
-            : msg
-        ),
-      }));
+      reply = `Sorry, I can't answer right now. ${error.message}`;
     }
+    await minimumDelay;
+    clearInterval(timer);
+    this.replaceMessage(placeholder.id, reply);
   }
 }
 

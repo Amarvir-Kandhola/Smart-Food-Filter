@@ -1,236 +1,113 @@
-from fastapi import APIRouter, Depends, HTTPException, Header
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends, HTTPException, status
+from pymongo.database import Database
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
-from datetime import datetime, timedelta
-from jose import JWTError, jwt
-from passlib.context import CryptContext
-from pymongo import MongoClient
-from fastapi.security import OAuth2PasswordBearer
-import logging
-import os
-from dotenv import load_dotenv
 
+from config import settings
+from database.mongo import USERS, get_mongo_db
+from database.postgres import get_session
+from dependencies.auth import (
+    RESET,
+    create_access_token,
+    create_reset_token,
+    decode_token,
+    get_bearer_token,
+    hash_password,
+    password_fingerprint,
+    revoke_token,
+    verify_password,
+)
 from models.postgres_models import User
-from database.postgres import get_db
-from database.mongo import mongo_db
-from schemas import UserCreate, ResetPasswordRequest, ResetPasswordConfirm
-
-from fastapi.concurrency import run_in_threadpool  
-
-# Synchronous MongoDB client
-client = MongoClient("mongodb://localhost:27017/")
-mongo_db = client["smart_food_db"]
+from schemas import LoginRequest, ResetPasswordConfirm, ResetPasswordRequest, SignupRequest, TokenResponse, UserOut
 
 router = APIRouter()
 
-# Configure logging
-logging.basicConfig(level=logging.INFO)
-logger = logging.getLogger("routers.auth")
+EMPTY_PREFERENCES = {"dietary_restrictions": [], "allergens": [], "disliked_ingredients": []}
 
-# Set up OAuth2 scheme (It matches the login route)
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/v1/auth/login")
 
-# Password hashing configuration
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
+def _find_user(session: Session, username: str) -> User | None:
+    return session.scalar(select(User).where(User.username == username))
 
-# JWT secret key & algorithm
-load_dotenv()
-SECRET_KEY = os.environ["JWT_SECRET_KEY"]
-ALGORITHM = "HS256"
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
-PASSWORD_RESET_EXPIRE_MINUTES = 15
+@router.post("/signup/", status_code=status.HTTP_201_CREATED)
+def signup(request: SignupRequest, session: Session = Depends(get_session), db: Database = Depends(get_mongo_db)):
+    """Create an account in PostgreSQL and an empty preferences document in MongoDB."""
+    if _find_user(session, request.username):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Username already registered")
 
-# Blacklisted tokens collection
-blacklisted_tokens = mongo_db["blacklisted_tokens"]
+    user = User(username=request.username, password_hash=hash_password(request.password))
+    session.add(user)
+    try:
+        session.commit()
+    except IntegrityError:
+        session.rollback()
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Username already registered")
+    session.refresh(user)
 
-# Function to hash password
-def hash_password(password: str) -> str:
-    return pwd_context.hash(password)
-
-# Function to verify password
-def verify_password(plain_password: str, hashed_password: str) -> bool:
-    return pwd_context.verify(plain_password, hashed_password)
-
-# Function to create a JWT token
-def create_access_token(data: dict, expires_delta: timedelta):
-    to_encode = data.copy()
-    expire = datetime.utcnow() + expires_delta
-    to_encode.update({"exp": expire})
-    encoded_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
-    return encoded_jwt
-
-@router.post("/signup/")
-def create_user(user: UserCreate, db: Session = Depends(get_db)):
-    """
-    Signup a new user and store hashed password in the database.
-    """
-    # Check if the username already exists
-    db_user = db.query(User).filter(User.username == user.username).first()
-    if db_user:
-        raise HTTPException(status_code=400, detail="Username already registered")
-
-    # Hash the password before storing it
-    hashed_password = hash_password(user.password)
-    db_user = User(username=user.username, password_hash=hashed_password)
-    db.add(db_user)
-    db.commit()
-    db.refresh(db_user)
-
-    # Insert the user into MongoDB with default preferences
-    mongo_db["users"].insert_one({
-        "user_id": db_user.id,
-        "user_name": db_user.username,
-        "preferences": {  # Default empty preferences, can be updated later
-            "dietary_restrictions": [],
-            "allergens": [],
-            "disliked_ingredients": []
+    db[USERS].update_one(
+        {"user_id": user.id},
+        {
+            "$set": {"user_name": user.username},
+            "$setOnInsert": {"preferences": EMPTY_PREFERENCES, "created_at": datetime.now(timezone.utc)},
         },
-        "created_at": datetime.utcnow()
-    })
+        upsert=True,
+    )
+    return {"message": "User created successfully", "user_id": user.id}
 
-    return {"message": "User created successfully", "user_id": db_user.id}
 
-@router.post("/login/")
-def login_user(user: UserCreate, db: Session = Depends(get_db)):
-    """
-    Login a user and generate a JWT token.
-    """
-    db_user = db.query(User).filter(User.username == user.username).first()
-    if not db_user or not verify_password(user.password, db_user.password_hash):
-        raise HTTPException(status_code=401, detail="Invalid username or password")
-
-    # Generate JWT token
-    access_token_expires = timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
-    access_token = create_access_token(data={"sub": user.username}, expires_delta=access_token_expires)
-
-    return {
-        "access_token": access_token,
-        "token_type": "bearer",
-        "user": {
-            "user_id": db_user.id,
-            "username": db_user.username,
-        }
-    }
+@router.post("/login/", response_model=TokenResponse)
+def login(request: LoginRequest, session: Session = Depends(get_session)):
+    user = _find_user(session, request.username)
+    if not user or not verify_password(request.password, user.password_hash):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Invalid username or password")
+    return TokenResponse(
+        access_token=create_access_token(user.username),
+        expires_in=settings.access_token_expire_minutes * 60,
+        user=UserOut.model_validate(user),
+    )
 
 
 @router.post("/logout/")
-async def logout_user(authorization: str = Header(None)):
-    """
-    Logout a user by blacklisting their token.
-    """
-    logger.info(f"Authorization header received: {authorization}")  # Debugging log
-
-    if not authorization:
-        raise HTTPException(status_code=401, detail="Authorization header missing")
-
-    # Extract the token from the "Bearer <token>" format
-    try:
-        scheme, token = authorization.split()
-        if scheme.lower() != "bearer":
-            raise HTTPException(status_code=401, detail="Invalid authentication scheme")
-    except ValueError:
-        raise HTTPException(status_code=401, detail="Invalid authorization header")
-
-    try:
-        # Decode the token
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
-        exp = payload.get("exp")
-
-        if not exp:
-            raise HTTPException(status_code=400, detail="Invalid token")
-
-        # FIX: Remove `await`, as `insert_one` is not async
-        blacklisted_tokens.insert_one({"token": token, "exp": datetime.utcfromtimestamp(exp)})
-
-        return {"message": "Successfully logged out"}
-    
-    except JWTError:
-        raise HTTPException(status_code=400, detail="Invalid token")
-
-    
-
-# Function to create a password reset token
-def create_reset_token(username: str):
-    expire = datetime.utcnow() + timedelta(minutes=PASSWORD_RESET_EXPIRE_MINUTES)
-    payload = {"sub": username, "exp": expire}
-    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+def logout(token: str = Depends(get_bearer_token), db: Database = Depends(get_mongo_db)):
+    """Revoke the access token so it can't be used again."""
+    revoke_token(db, token)
+    return {"message": "Successfully logged out"}
 
 
 @router.post("/reset-password/")
-def request_password_reset(request: ResetPasswordRequest, db: Session = Depends(get_db)):
+def request_password_reset(request: ResetPasswordRequest, session: Session = Depends(get_session)):
+    """Step 1: issue a short-lived reset token.
+
+    There is no email service, so the token is returned directly. That means anyone who
+    knows a username can reset its password; fine for a local demo, not for production.
     """
-    Step 1: User requests a password reset. We generate and return a reset token.
-    """
-    user = db.query(User).filter(User.username == request.username).first()
+    user = _find_user(session, request.username)
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    # Generate reset token and return it to the user
-    reset_token = create_reset_token(user.username)
-
-    return {"message": "Use this token to reset your password", "reset_token": reset_token}
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    return {
+        "message": "Use this token to reset your password",
+        "reset_token": create_reset_token(user),
+        "expires_in": settings.reset_token_expire_minutes * 60,
+    }
 
 
 @router.post("/reset-password/confirm/")
-def confirm_password_reset(request: ResetPasswordConfirm, db: Session = Depends(get_db)):
-    """
-    Step 2: User provides reset token and new password.
-    """
+def confirm_password_reset(request: ResetPasswordConfirm, session: Session = Depends(get_session)):
+    """Step 2: set a new password using the reset token."""
     try:
-        payload = jwt.decode(request.token, SECRET_KEY, algorithms=[ALGORITHM])
-        username = payload.get("sub")
-    except JWTError:
-        raise HTTPException(status_code=400, detail="Invalid or expired token")
+        payload = decode_token(request.token, RESET)
+    except HTTPException:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Invalid or expired token")
 
-    user = db.query(User).filter(User.username == username).first()
+    user = _find_user(session, payload["sub"])
     if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "User not found")
+    if payload.get("pwd") != password_fingerprint(user.password_hash):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "This reset token has already been used")
 
-    # Update password in PostgreSQL
-    hashed_password = hash_password(request.new_password)
-    user.password_hash = hashed_password
-    db.commit()
-
+    user.password_hash = hash_password(request.new_password)
+    session.commit()
     return {"message": "Password successfully reset"}
-
-
-# Below is commented out, as it was used to sync users from PostgreSQL to MongoDB
-# However I don't want the users to be able to do this, as it's beyond their scope
-
-"""
-def sync_users_to_mongo(db: Session):
-    
-    # Synchronize users from PostgreSQL to MongoDB.
-    
-    postgres_users = db.query(User).all()
-
-    for user in postgres_users:
-        # Check if user exists in MongoDB
-        mongo_user = mongo_db["users"].find_one({"user_id": user.id})
-        
-        if not mongo_user:
-            # Insert into MongoDB
-            mongo_db["users"].insert_one({
-                "user_id": user.id,
-                "user_name": user.username,
-                "preferences": {
-                    "dietary_restrictions": [],
-                    "allergens": [],
-                    "disliked_ingredients": []
-                },
-                "created_at": datetime.utcnow()
-            })
-            logger.info(f"Synced user {user.id} to MongoDB")
-
-"""
-
-"""
-@router.post("/sync-users/")
-async def sync_users(db: Session = Depends(get_db)):
-    
-    # Manually trigger synchronization.
-    
-    await run_in_threadpool(sync_users_to_mongo, db)  # Run in a thread pool
-    return {"message": "Users synchronized successfully"}
-
-"""

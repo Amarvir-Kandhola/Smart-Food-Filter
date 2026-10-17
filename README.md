@@ -16,8 +16,10 @@ The databases, secrets and large generated files are not committed. Each setup s
 | [1. PostgreSQL](#1-postgresql) | `smart_food_db` database for user accounts | — |
 | [2. MongoDB product data](#2-mongodb-product-data) | Product data in MongoDB | ~1.3 GB |
 | [3. Backend](#3-backend) | `.env` file (database password, JWT key) | — |
-| [4. Chatbot model](#4-chatbot-model) | `qwen2-1_5b-instruct-q4_0.gguf` | ~1 GB |
+| [4. Chatbot model](#4-chatbot-model) (optional) | `qwen2-1_5b-instruct-q4_0.gguf` | ~1 GB |
 | [5. Recommender files](#5-generate-the-recommender-files) | TF-IDF files (`food_text_data.csv`, `tfidf_vectors.npz`, `tfidf_vectorizer.pkl`) and `svd_model.pkl` | ~2.4 GB |
+
+The backend starts without the chatbot model and recommender files. The features that need them return a message saying what's missing, and the System page shows what is set up.
 
 ## Setup
 
@@ -61,29 +63,31 @@ pip install -r requirements.txt
 cp .env.example .env   # then edit .env: set your Postgres password and a JWT key
 ```
 
+`.env.example` also lists optional settings, such as the MongoDB URL and where the model files live.
+
 ### 4. Chatbot model
 
-The backend won't start without the chatbot model file. Download `qwen2-1_5b-instruct-q4_0.gguf` (listed as *Qwen2-1.5B-Instruct* in the GPT4All model list) and put it in [Backend/API/chatbot_model/](Backend/API/chatbot_model/). It uses the GPU by default (`device="gpu"` in [routers/chatbot.py](Backend/API/routers/chatbot.py)).
+Download `qwen2-1_5b-instruct-q4_0.gguf` (listed as *Qwen2-1.5B-Instruct* in the GPT4All model list) and put it in [Backend/API/chatbot_model/](Backend/API/chatbot_model/). It loads the first time someone uses the chatbot. It runs on the GPU when it can and falls back to the CPU; set `CHATBOT_DEVICE=cpu` in `.env` to always use the CPU.
 
 ### 5. Generate the recommender files
 
-TF-IDF content-based recommendations (these files are loaded when the backend starts):
+Run these from `Backend/API` with the virtual environment active.
+
+TF-IDF vectors, used by the similar-foods and content-based recommenders:
 
 ```bash
-cd Backend/API/utils
-python preprocess_food_data.py      # -> food_text_data.csv
-python generate_tfidf_vectors.py    # -> tfidf_vectors.npz, tfidf_vectorizer.pkl
-cd ..
+python -m utils.preprocess_food_data     # -> utils/food_text_data.csv
+python -m utils.generate_tfidf_vectors   # -> utils/tfidf_vectors.npz, utils/tfidf_vectorizer.pkl
 ```
 
-The SVD model needs user interactions. Register some users in the app, or run the generator for existing users, then train:
+The SVD model needs user interactions. Register some users in the app, or generate synthetic interactions for the existing users, then train:
 
 ```bash
-python scripts/generate_interactions.py   # synthetic interactions for users in MongoDB
-python ml_models/train_svd_model.py       # -> ml_models/svd_model.pkl
+python -m scripts.generate_interactions   # interactions that respect each user's preferences
+python -m ml_models.train_svd_model       # -> ml_models/svd_model.pkl
 ```
 
-You can also retrain later from the app's System Config page (`POST /api/v1/recommendations/train-svd-model`).
+You can also retrain later from the app's System page.
 
 ### 6. Run
 
@@ -92,7 +96,7 @@ You can also retrain later from the app's System Config page (`POST /api/v1/reco
 uvicorn main:app --reload
 ```
 
-Wait for the backend to finish loading; it caches the whole product collection at startup. API docs are at http://127.0.0.1:8000/docs.
+API docs are at http://127.0.0.1:8000/docs. To call protected endpoints there, log in with `POST /api/v1/auth/login/`, click **Authorize** and paste the `access_token`.
 
 ```bash
 # Frontend
@@ -101,4 +105,18 @@ npm install
 npm run dev
 ```
 
-Open http://localhost:5173.
+Open http://localhost:5173. If the backend isn't on `localhost:8000`, set `VITE_API_URL` (see `Frontend/.env.example`).
+
+## Tests
+
+The tests don't need PostgreSQL, MongoDB or any of the generated files. They use an in-memory SQLite database, `mongomock` and small fixture data.
+
+```bash
+# Backend (from Backend/API, venv active)
+pip install -r requirements-dev.txt
+pytest
+
+# Frontend (from Frontend)
+npm test
+npm run lint
+```

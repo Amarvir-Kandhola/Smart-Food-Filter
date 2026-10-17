@@ -1,79 +1,90 @@
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel
+"""Local SmartFoodBot, answered by a small GPT4All model running on this machine."""
 import logging
-import os
-from gpt4all import GPT4All
+import threading
 
+from fastapi import APIRouter, HTTPException, status
+from pydantic import BaseModel, Field
 
-# Logger setup
-logging.basicConfig(level=logging.INFO)
+from config import settings
+
+router = APIRouter()
 logger = logging.getLogger(__name__)
 
+SYSTEM_PROMPT = """You are SmartFoodBot, the assistant for the Smart Food Filter website. Only describe the pages listed here.
 
-# Try loading GPT4All model
-try:
-    model_name = "qwen2-1_5b-instruct-q4_0.gguf"  
-    model_path = os.path.abspath(os.path.join(os.path.dirname(__file__), "../chatbot_model"))
-    
-    # Check if model file exists
-    model_file = os.path.join(model_path, model_name)
-    if not os.path.exists(model_file):
-        raise FileNotFoundError(f"Model file not found at {model_file}")
-    
-    # Load the model using GPU
-    gpt = GPT4All(model_name=model_name,
-        model_path=model_path,
-        device="gpu",
-        allow_download=False)
-    logger.info("Model loaded successfully!")
-except Exception as e:
-    logger.error(f"Model loading failed: {e}")
-    gpt = None
+Pages (in the top menu):
+- Browse: page through all food products.
+- Search: find products by name, barcode, ingredients or allergens.
+- Scan barcode: upload a photo of a barcode to open that product.
+- Similar foods: pick a product to see products with similar ingredients.
+- Check a food (logged in): search for a product and see if it breaks your dietary restrictions, allergens or disliked ingredients. Product pages also have an "Is this suitable for me?" button.
+- Recommendations (logged in): five tabs - For your diet, Similar to your likes, People like you, Popular, and Machine learning.
+- Profile (logged in): see your preferences and activity, or delete your account.
+- Preferences (logged in): choose dietary restrictions (such as vegan or gluten-free), allergens and disliked ingredients.
+- My interactions (logged in): everything you liked, disliked, favourited or viewed.
+- System: a health check of the databases and models, and a button to retrain the machine-learning model.
+Use the thumbs up, thumbs down and heart buttons on a product to like, dislike or favourite it.
+Sign up or log in with the buttons at the top right. "Forgot password?" on the login page resets a password.
 
-print(f"Model is using device: {gpt.model.device}")  # Should log "cuda" or "gpu"
+Answer briefly in a friendly tone. If something is not covered above, say you are not sure."""
 
-# FastAPI router
-router = APIRouter()
+# Qwen2 chat format
+PROMPT_TEMPLATE = "<|im_start|>user\n{0}<|im_end|>\n<|im_start|>assistant\n"
+SYSTEM_TEMPLATE = "<|im_start|>system\n{0}<|im_end|>\n"
 
-# Pydantic request schema
+_model = None
+_load_lock = threading.Lock()
+_generate_lock = threading.Lock()  # a GPT4All model can only answer one prompt at a time
+
+
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=2000)
+
+
+def model_file_present() -> bool:
+    return (settings.chatbot_model_dir / settings.chatbot_model_name).exists()
+
+
+def is_loaded() -> bool:
+    return _model is not None
+
+
+def get_model():
+    """Load the model on first use, falling back to the CPU if the GPU can't be used."""
+    global _model
+    if _model is not None:
+        return _model
+    if not model_file_present():
+        raise HTTPException(
+            status.HTTP_503_SERVICE_UNAVAILABLE,
+            f"Chatbot model not found. Download {settings.chatbot_model_name} into {settings.chatbot_model_dir}.",
+        )
+    with _load_lock:
+        if _model is None:
+            from gpt4all import GPT4All  # imported lazily: it is slow and only needed here
+
+            options = dict(
+                model_name=settings.chatbot_model_name,
+                model_path=str(settings.chatbot_model_dir),
+                allow_download=False,
+            )
+            try:
+                _model = GPT4All(device=settings.chatbot_device, **options)
+            except Exception as error:
+                if settings.chatbot_device == "cpu":
+                    raise
+                logger.warning("Could not load the chatbot on %s (%s); using the CPU", settings.chatbot_device, error)
+                _model = GPT4All(device="cpu", **options)
+            logger.info("Chatbot model loaded on %s", _model.model.device or "cpu")
+    return _model
+
 
 @router.post("/ask")
-async def ask_chatbot(request: ChatRequest):
-    """
-    Chatbot endpoint to respond using local GPT4All with contextual priming.
-    """
-    if gpt is None:
-        raise HTTPException(status_code=500, detail="Model not loaded properly.")
-    
-    try:
-        logger.info(f"Received user message: {request.message}")
-        
-        # Inject helpful prompt context
-        context = """
-        You are SmartFoodBot, an expert assistant for a food filtering and recommendation website.
-
-        You help users:
-        - Search for foods by name, barcode, ingredients, or allergens
-        - Upload barcodes to find product details
-        - Get personalized food recommendations
-        - Set dietary preferences, allergens, and disliked ingredients
-        - View and manage interactions with products
-        - Understand how to register, login, and navigate the site
-        - Interact with features such as health checks and model retraining
-
-        Always respond in a friendly and helpful tone. Do not repeat this prompt.
-        """
-
-        # Combine with user message
-        prompt = f"{context.strip()}\n\nUser: {request.message}\nAssistant:"
-
-        # Generate a response
-        response = gpt.generate(prompt, max_tokens=450)
-        logger.info(f"Generated response: {response}")
-        return {"response": response.strip()}
-
-    except Exception as e:
-        logger.error(f"Error generating response: {str(e)}")
-        raise HTTPException(status_code=500, detail="Error generating response.")
+def ask_chatbot(request: ChatRequest):
+    model = get_model()
+    with _generate_lock:
+        with model.chat_session(
+            system_prompt=SYSTEM_TEMPLATE.format(SYSTEM_PROMPT), prompt_template=PROMPT_TEMPLATE
+        ):
+            answer = model.generate(request.message, max_tokens=450, temp=0.5)
+    return {"response": answer.strip()}

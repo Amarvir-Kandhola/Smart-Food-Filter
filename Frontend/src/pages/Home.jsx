@@ -1,112 +1,138 @@
-import { useContext, useState, useEffect } from "react";
-import { Button, Typography, Box, CircularProgress } from "@mui/material";
-import AuthContext from "../context/AuthContext";
-import { Link } from "react-router-dom";
-import foodImage from "../assets/images/Foods.jpg"; 
+import { Link as RouterLink } from 'react-router-dom';
+import { Box, Button, Card, CardActionArea, CardContent, Chip, Grid, Stack, Typography } from '@mui/material';
+import AutoAwesome from '@mui/icons-material/AutoAwesome';
+import Chat from '@mui/icons-material/Chat';
+import FactCheck from '@mui/icons-material/FactCheck';
+import ManageSearch from '@mui/icons-material/ManageSearch';
+import QrCodeScanner from '@mui/icons-material/QrCodeScanner';
+import TravelExplore from '@mui/icons-material/TravelExplore';
+import { useAuth } from '../context/contexts';
+import foodImage from '../assets/images/Foods.jpg';
 
-const Home = () => {
-    // Get authentication context values
-    const { user, logout, isAuthenticated } = useContext(AuthContext);
-    // Loading state to ensure auth context is initialized
-    const [loading, setLoading] = useState(true);
+const FEATURES = [
+  {
+    icon: <ManageSearch />,
+    title: 'Search millions of products',
+    text: 'Find foods by name, barcode, ingredient or allergen, using Open Food Facts data.',
+    to: '/search',
+  },
+  {
+    icon: <QrCodeScanner />,
+    title: 'Scan a barcode',
+    text: 'Upload a photo of a barcode and jump straight to the product.',
+    to: '/scan-barcode',
+  },
+  {
+    icon: <FactCheck />,
+    title: 'Check suitability',
+    text: 'See at a glance whether a product breaks your diet, allergies or dislikes.',
+    to: '/check-food',
+    member: true,
+  },
+  {
+    icon: <AutoAwesome />,
+    title: 'Personal recommendations',
+    text: 'Five recommenders, from content-based filtering to an SVD model, all filtered for your diet.',
+    to: '/preferences-recommendations',
+    member: true,
+  },
+  {
+    icon: <TravelExplore />,
+    title: 'Find similar foods',
+    text: 'Pick a product and discover alternatives with similar ingredients.',
+    to: '/find-similar',
+  },
+  {
+    icon: <Chat />,
+    title: 'Ask SmartFoodBot',
+    text: 'A local AI assistant that explains how to use the site. Open it from the chat button.',
+  },
+];
 
-    // Effect hook to handle initial loading state
-    useEffect(() => {
-        // Small delay to ensure auth context is initialized
-        const timer = setTimeout(() => setLoading(false), 200);
-        // Cleanup function to clear timeout
-        return () => clearTimeout(timer);
-    }, []);
+function FeatureCard({ feature, locked }) {
+  const content = (
+    <CardContent sx={{ p: 3 }}>
+      <Box sx={{ display: 'inline-flex', p: 1.25, borderRadius: 2.5, bgcolor: 'rgba(46, 125, 50, 0.1)', color: 'primary.main', mb: 2 }}>
+        {feature.icon}
+      </Box>
+      <Stack direction="row" spacing={1} sx={{ alignItems: 'center', mb: 0.75 }}>
+        <Typography variant="h6">{feature.title}</Typography>
+        {locked && <Chip label="Log in" size="small" />}
+      </Stack>
+      <Typography color="text.secondary">{feature.text}</Typography>
+    </CardContent>
+  );
 
-    // Loading state UI
-    if (loading) {
-        return (
-            <Box sx={{ display: 'flex', justifyContent: 'center', mt: 4 }}>
-                <CircularProgress />
-            </Box>
-        );
-    }
+  return (
+    <Card sx={{ height: '100%', transition: 'box-shadow 0.2s', '&:hover': { boxShadow: feature.to ? '0 8px 24px rgba(31,42,31,0.08)' : 'none' } }}>
+      {feature.to ? (
+        <CardActionArea component={RouterLink} to={locked ? '/login' : feature.to} sx={{ height: '100%', alignItems: 'flex-start' }}>
+          {content}
+        </CardActionArea>
+      ) : (
+        content
+      )}
+    </Card>
+  );
+}
 
-    return (
-        // Main container with flex layout
-        <Box sx={{
-            display: 'flex',
-            flexDirection: 'column',
-            alignItems: 'center',
-            justifyContent: 'center',
-            textAlign: 'center',
-            minHeight: '60vh', // Minimum height of 60% viewport height
-            gap: 0.25, // Consistent spacing between child elements
-            p: 3    // Padding around container
-        }}>
-            {/* Page title */}
-            <Typography variant="h4">Welcome to Smart Food Filter</Typography>
-            {/* Page subtitle */}
-            <Typography>Find the best food products for your dietary needs!</Typography>
-            
-            {/* Conditional rendering based on authentication status */}
+export default function Home() {
+  const { isAuthenticated, user } = useAuth();
+
+  return (
+    <>
+      <Grid container spacing={{ xs: 4, md: 6 }} sx={{ alignItems: 'center', py: { xs: 2, md: 6 } }}>
+        <Grid size={{ xs: 12, md: 6 }}>
+          <Chip label="Personalised dietary system" color="secondary" variant="outlined" sx={{ mb: 2 }} />
+          <Typography variant="h2" component="h1" sx={{ fontSize: { xs: '2.4rem', md: '3.4rem' }, lineHeight: 1.1 }}>
+            {isAuthenticated ? `Welcome back, ${user.username}.` : 'Food that fits your diet.'}
+          </Typography>
+          <Typography variant="h6" component="p" color="text.secondary" sx={{ mt: 2, fontWeight: 400, maxWidth: 520 }}>
+            Smart Food Filter checks products against your dietary restrictions, allergens and disliked ingredients, then
+            recommends foods you&apos;ll actually want to eat.
+          </Typography>
+          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5} sx={{ mt: 4 }}>
             {isAuthenticated ? (
-                // Show logout button if authenticated
-                <Button 
-                    variant="contained" 
-                    color="error" 
-                    onClick={logout} 
-                    sx={{ mt: 2 }}
-                >
-                    Logout
+              <>
+                <Button variant="contained" size="large" component={RouterLink} to="/preferences-recommendations">
+                  See my recommendations
                 </Button>
+                <Button variant="outlined" size="large" component={RouterLink} to="/check-food">
+                  Check a food
+                </Button>
+              </>
             ) : (
-                // Show login/register buttons if not authenticated
-                <Box sx={{ mt: 2 }}>
-                    {/* Login button */}
-                    <Button 
-                        variant="contained" 
-                        color="primary" 
-                        component={Link} 
-                        to="/login"
-                        sx={{ mr: 2 }}
-                    >
-                        Login
-                    </Button>
-                    {/* Register button with custom styling */}
-                    <Button
-                        component={Link}
-                        to="/register"
-                        sx={{
-                            backgroundColor: '#ffffff', // White fill for the button
-                            border: '2px solid #2e7d32', // Deep green border
-                            color: '#2e7d32',             // Green text to match the border
-                            borderRadius: '8px',          // Consistent sharp edges
-                            padding: '6px 16px',
-                            fontWeight: 'bold',
-                            textTransform: 'none',
-                            '&:hover': {
-                            backgroundColor: '#e8f5e9', // Light green fill on hover
-                            borderColor: '#27632a',     // Darker green on hover
-                            },
-                        }}
-                        >
-                        Register
-                    </Button>
-                </Box>
+              <>
+                <Button variant="contained" size="large" component={RouterLink} to="/register">
+                  Create a free account
+                </Button>
+                <Button variant="outlined" size="large" component={RouterLink} to="/browse">
+                  Browse foods
+                </Button>
+              </>
             )}
-            
-            {/* Food image with responsive styling */}
-            <Box 
-                component="img"
-                src={foodImage}
-                alt="Healthy food selection"
-                sx={{
-                    maxWidth: '100%',
-                    height: 'auto',
-                    maxHeight: 450,
-                    borderRadius: 2,
-                    boxShadow: 3,
-                    mt: 4 
-                }}
-            />
-        </Box>
-    );
-};
+          </Stack>
+        </Grid>
+        <Grid size={{ xs: 12, md: 6 }}>
+          <Box
+            component="img"
+            src={foodImage}
+            alt="A selection of healthy food"
+            sx={{ width: '100%', aspectRatio: '4 / 3', objectFit: 'cover', borderRadius: 4, boxShadow: '0 20px 50px rgba(31,42,31,0.18)' }}
+          />
+        </Grid>
+      </Grid>
 
-export default Home;
+      <Typography variant="h4" component="h2" sx={{ mt: { xs: 6, md: 8 }, mb: 3 }}>
+        What you can do
+      </Typography>
+      <Grid container spacing={3}>
+        {FEATURES.map((feature) => (
+          <Grid key={feature.title} size={{ xs: 12, sm: 6, md: 4 }}>
+            <FeatureCard feature={feature} locked={feature.member && !isAuthenticated} />
+          </Grid>
+        ))}
+      </Grid>
+    </>
+  );
+}

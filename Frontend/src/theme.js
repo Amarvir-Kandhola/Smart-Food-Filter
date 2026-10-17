@@ -1,87 +1,95 @@
-import { createTheme } from '@mui/material/styles';
+import { alpha, createTheme } from '@mui/material/styles';
+
+const green = '#2e7d32';
+const orange = '#ef6c00';
+
+// Official Nutri-Score colours
+export const NUTRISCORE_COLORS = {
+  a: '#038141',
+  b: '#85bb2f',
+  c: '#fecb02',
+  d: '#ee8100',
+  e: '#e63e11',
+};
 
 const theme = createTheme({
   palette: {
     mode: 'light',
-    primary: {
-      main: '#2e7d32', // Rich forest green - better contrast with orange
-      contrastText: '#ffffff', // White text on green
-    },
-    secondary: {
-      main: '#ffa726', // Softer, more elegant orange for accents
-      contrastText: '#000000',
-    },
-    background: {
-      default: '#ff9900', // Bold orange background 
-      paper: '#fffdf6',   // Warm off-white for softer card surfaces
-    },
-    text: {
-      primary: '#1b1b1b', // Almost black for clarity on bright backgrounds
-      secondary: '#555555', // Subtle grey for descriptions, etc.
-    },
-    error: {
-      main: '#e53935',
-    },
-    warning: {
-      main: '#fb8c00',
-    },
-    info: {
-      main: '#0288d1',
-    },
-    success: {
-      main: '#43a047',
-    },
+    primary: { main: green, light: '#4caf50', dark: '#1b5e20', contrastText: '#ffffff' },
+    secondary: { main: orange, light: '#ff9800', dark: '#e65100', contrastText: '#ffffff' },
+    background: { default: '#f6f5f0', paper: '#ffffff' },
+    text: { primary: '#1f2a1f', secondary: '#5b665b' },
+    divider: '#e4e7df',
+    success: { main: '#2e7d32' },
+    error: { main: '#d32f2f' },
+    warning: { main: '#ed6c02' },
   },
+  shape: { borderRadius: 12 },
   typography: {
-    fontFamily: 'Roboto, Arial, sans-serif',
-    h1: {
-      fontWeight: 700,
-      fontSize: '2.4rem',
-    },
-    h4: {
-      fontWeight: 600,
-    },
-    button: {
-      textTransform: 'none',
-      fontWeight: 'bold',
-      fontSize: '0.95rem',
-    },
+    fontFamily: '"Inter", "Segoe UI", Roboto, system-ui, -apple-system, sans-serif',
+    h1: { fontWeight: 800, letterSpacing: '-0.02em' },
+    h2: { fontWeight: 800, letterSpacing: '-0.02em' },
+    h3: { fontWeight: 700, letterSpacing: '-0.01em' },
+    h4: { fontWeight: 700, letterSpacing: '-0.01em' },
+    h5: { fontWeight: 700 },
+    h6: { fontWeight: 600 },
+    subtitle1: { fontWeight: 500 },
+    button: { textTransform: 'none', fontWeight: 600 },
   },
   components: {
-    MuiAppBar: {
+    MuiCssBaseline: {
       styleOverrides: {
-        colorPrimary: {
-          backgroundColor: '#2e7d32', // Deep green navbar
-        },
+        body: { WebkitFontSmoothing: 'antialiased' },
+      },
+    },
+    MuiAppBar: {
+      defaultProps: { elevation: 0, color: 'inherit' },
+      styleOverrides: {
+        root: ({ theme: t }) => ({
+          backgroundColor: alpha(t.palette.background.paper, 0.92),
+          backdropFilter: 'blur(8px)',
+          borderBottom: `1px solid ${t.palette.divider}`,
+        }),
       },
     },
     MuiButton: {
+      defaultProps: { disableElevation: true },
       styleOverrides: {
-        root: {
-          borderRadius: 8,
-          padding: '6px 16px',
-        },
-        containedPrimary: {
-          '&:hover': {
-            backgroundColor: '#27632a', // Slightly darker hover
-          },
-        },
-        outlinedPrimary: {
-          color: '#2e7d32',
-          borderColor: '#a5d6a7', // Softer green
-          '&:hover': {
-            backgroundColor: 'rgba(46, 125, 50, 0.08)', // subtle green tint
-            borderColor: '#81c784',
-          },
-        },
+        root: { borderRadius: 10, paddingInline: 16 },
+      },
+    },
+    MuiCard: {
+      defaultProps: { elevation: 0 },
+      styleOverrides: {
+        root: ({ theme: t }) => ({ border: `1px solid ${t.palette.divider}` }),
       },
     },
     MuiPaper: {
       styleOverrides: {
-        root: {
-          borderRadius: 12,
-          padding: '1rem',
-        },
+        outlined: ({ theme: t }) => ({ borderColor: t.palette.divider }),
+      },
+    },
+    MuiChip: {
+      styleOverrides: {
+        root: { fontWeight: 500 },
+      },
+    },
+    MuiTextField: {
+      defaultProps: { variant: 'outlined' },
+    },
+    MuiOutlinedInput: {
+      styleOverrides: {
+        root: ({ theme: t }) => ({ backgroundColor: t.palette.background.paper }),
+      },
+    },
+    MuiTab: {
+      styleOverrides: {
+        root: { textTransform: 'none', fontWeight: 600, minHeight: 48 },
+      },
+    },
+    MuiAlert: {
+      styleOverrides: {
+        root: { borderRadius: 10 },
       },
     },
   },

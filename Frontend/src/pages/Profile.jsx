@@ -1,309 +1,194 @@
-import { useContext, useState, useEffect } from "react";
-import { 
-  Typography, 
-  Button, 
-  Container,
+import { useEffect, useState } from 'react';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
+import {
+  Alert,
+  Avatar,
   Box,
+  Button,
   Card,
   CardContent,
-  CardHeader,
-  Divider,
-  Alert,
+  Chip,
   Dialog,
-  DialogTitle,
+  DialogActions,
   DialogContent,
   DialogContentText,
-  DialogActions,
+  DialogTitle,
   Grid,
-  List,
-  ListItem,
-  ListItemText,
-  Skeleton
-} from "@mui/material";
-import AuthContext from "../context/AuthContext";
-import { useNavigate } from "react-router-dom";
+  Skeleton,
+  Stack,
+  Typography,
+} from '@mui/material';
+import DeleteForever from '@mui/icons-material/DeleteForever';
+import Edit from '@mui/icons-material/Edit';
+import History from '@mui/icons-material/History';
+import { deleteAccount, getPreferences } from '../api/userApi';
+import { fetchUserInteractions } from '../api/interactionsApi';
+import { useAuth, useNotify } from '../context/contexts';
 
-const Profile = () => {
-  // Get user data and methods from authentication context
-  const { user, logout, fetchUserPreferences, deleteUser } = useContext(AuthContext);
+const PREFERENCE_GROUPS = [
+  { key: 'dietary_restrictions', label: 'Dietary restrictions', color: 'primary' },
+  { key: 'allergens', label: 'Allergens', color: 'error' },
+  { key: 'disliked_ingredients', label: 'Disliked ingredients', color: 'secondary' },
+];
 
-  // State management
-  const [preferences, setPreferences] = useState(null); // Stores user preferences
-  const [loading, setLoading] = useState(false); // Tracks loading state
-  const [error, setError] = useState(null); // Stores error messages
-  const [deleteConfirmOpen, setDeleteConfirmOpen] = useState(false); // Controls delete confirmation dialog
-  const navigate = useNavigate(); // Navigation hook
+const STAT_LABELS = [
+  ['viewed', 'Viewed'],
+  ['liked', 'Liked'],
+  ['added_to_favorites', 'Favourites'],
+  ['disliked', 'Disliked'],
+];
 
-  // Effect hook to load user preferences when component mounts
+export default function Profile() {
+  const { user, logout } = useAuth();
+  const notify = useNotify();
+  const navigate = useNavigate();
+  const [preferences, setPreferences] = useState(null);
+  const [counts, setCounts] = useState(null);
+  const [error, setError] = useState(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+
   useEffect(() => {
-    if (user?.id) {
-      const loadPreferences = async () => {
-        setLoading(true);
-        const result = await fetchUserPreferences(user.id);
-        setLoading(false);
-        if (result.success) {
-          setPreferences(result.data.preferences);
-        } else {
-          setError(result.message);
-        }
-      };
-      loadPreferences();
-    }
-  }, [user, fetchUserPreferences]);
+    getPreferences(user.id).then(setPreferences).catch((err) => setError(err.message));
+    fetchUserInteractions(user.id)
+      .then((data) => setCounts(data.interaction_counts))
+      .catch(() => setCounts(null));
+  }, [user.id]);
 
-  // Handler for account deletion
-  const handleDeleteAccount = async () => {
-    setLoading(true);
-    const result = await deleteUser(user.id);
-    setLoading(false);
-    if (result.success) {
-      navigate("/");
-    } else {
-      setError(result.message);
+  const handleDelete = async () => {
+    setDeleting(true);
+    try {
+      await deleteAccount(user.id);
+      await logout();
+      notify('Your account has been deleted.');
+      navigate('/');
+    } catch (err) {
+      setError(err.message);
+      setDeleting(false);
+      setConfirmOpen(false);
     }
   };
 
-  // Show login prompt if user is not authenticated
-  if (!user) {
-    return (
-      <Container maxWidth="sm" sx={{ mt: 6 }}>
-        <Alert severity="warning" sx={{ mb: 2 }}>You are not logged in.</Alert>
-        <Button variant="contained" color="primary" onClick={() => navigate("/login")}>
-          Go to Login
-        </Button>
-      </Container>
-    );
-  }
+  const hasPreferences = preferences && PREFERENCE_GROUPS.some(({ key }) => preferences[key]?.length);
 
   return (
-    <Container maxWidth="lg" sx={{ mt: 4 }}>
-      {/* Page header */}
-      <Typography variant="h4" gutterBottom>My Dashboard</Typography>
-      <Typography variant="subtitle1" color="text.secondary" sx={{ mb: 3 }}>
-        Manage your account and dietary preferences.
-      </Typography>
+    <>
+      <Stack direction="row" spacing={2} sx={{ alignItems: 'center', mb: 4 }}>
+        <Avatar sx={{ width: 64, height: 64, bgcolor: 'secondary.main', fontSize: 28 }}>
+          {user.username[0]?.toUpperCase()}
+        </Avatar>
+        <Box>
+          <Typography variant="h4" component="h1">
+            {user.username}
+          </Typography>
+          <Typography color="text.secondary">Account #{user.id}</Typography>
+        </Box>
+      </Stack>
 
-      {/* Error display */}
-      {error && <Alert severity="error" sx={{ mb: 3 }}>{error}</Alert>}
+      {error && (
+        <Alert severity="error" sx={{ mb: 3 }}>
+          {error}
+        </Alert>
+      )}
 
-      {/* Main content grid */}
-      <Grid container spacing={2}>
-        {/* User Details Card */}
-        <Grid item xs={12} md={4}>
-          <Card elevation={3} sx={{ backgroundColor: '#33ccff' }}>
-            <CardHeader
-                title="User Info"
-                titleTypographyProps={{ 
-                    align: 'center',
-                    sx: {fontWeight: 'bold',}
-                }}
-            />
-            <CardContent>
-              <Typography variant="body1"><strong>ID:</strong> {user.id}</Typography>
-              <Typography variant="body1"><strong>Username:</strong> {user.username}</Typography>
-            </CardContent>
-          </Card>
-        </Grid>
-
-        {/* Preferences Card */}
-        <Grid item xs={12} md={8}>
-          <Card elevation={3} sx={{ backgroundColor: '#99ffcc' }}>
-            <CardHeader
-              title="Dietary Preferences"
-              titleTypographyProps={{ 
-                sx: {fontWeight: 'bold',}
-              }}
-              action={
-                <Button 
-                  variant="outlined" 
-                  size="small" 
-                  sx={{
-                    backgroundColor:"#ffff00",
-                    color: "#000000", 
-                    borderColor: "#000000", 
-                    "&:hover": {
-                      backgroundColor: "rgba(0, 121, 107, 0.08)", // 8% dark teal tint
-                      borderColor: "#00695c", // Slightly darker outline
-                    },
-                    "&:active": {
-                      backgroundColor: "rgba(0, 121, 107, 0.12)", // Deeper tint on click
-                    },
-                  }}
-                  onClick={() => navigate("/profile/preferences")}
-                >
-                  Edit Preferences
+      <Grid container spacing={3}>
+        <Grid size={{ xs: 12, md: 8 }}>
+          <Card sx={{ height: '100%' }}>
+            <CardContent sx={{ p: 3 }}>
+              <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+                <Typography variant="h6">Dietary preferences</Typography>
+                <Button component={RouterLink} to="/profile/preferences" startIcon={<Edit />} variant="outlined" size="small">
+                  Edit
                 </Button>
-              }
-            />
-            <CardContent>
-              {/* Loading state */}
-              {loading ? (
-                <Skeleton variant="rectangular" height={100} />
-              ) : preferences ? (
-                <>
-                  <Grid container spacing={2}>
-                    {/* Dietary Restrictions */}
-                    <Grid item xs={12} sm={4}>
-                      <Typography
-                       variant="subtitle2"
-                       gutterBottom
-                       sx={{textDecoration: 'underline'}}
-                       >
-                        Dietary Restrictions</Typography>
-                      <List dense>
-                        {preferences.dietary_restrictions?.length > 0 ? (
-                          preferences.dietary_restrictions.map((item, index) => (
-                            <ListItem key={index}><ListItemText primary={item} /></ListItem>
-                          ))
-                        ) : (
-                          <ListItem><ListItemText primary="None" /></ListItem>
-                        )}
-                      </List>
-                    </Grid>
-                    
-                    {/* Allergens */}
-                    <Grid item xs={12} sm={4}>
-                      <Typography
-                       variant="subtitle2"
-                      gutterBottom
-                      sx={{textDecoration: 'underline'}}
-                      >
-                        Allergens</Typography>
-                      <List dense>
-                        {preferences.allergens?.length > 0 ? (
-                          preferences.allergens.map((item, index) => (
-                            <ListItem key={index}><ListItemText primary={item} /></ListItem>
-                          ))
-                        ) : (
-                          <ListItem><ListItemText primary="None" /></ListItem>
-                        )}
-                      </List>
-                    </Grid>
-                    
-                    {/* Disliked Ingredients */}
-                    <Grid item xs={12} sm={4}>
-                      <Typography 
-                       variant="subtitle2" 
-                       gutterBottom
-                       sx={{textDecoration: 'underline'}}
-                       >
-                        Disliked Ingredients</Typography>
-                      <List dense>
-                        {preferences.disliked_ingredients?.length > 0 ? (
-                          preferences.disliked_ingredients.map((item, index) => (
-                            <ListItem key={index}><ListItemText primary={item} /></ListItem>
-                          ))
-                        ) : (
-                          <ListItem><ListItemText primary="None" /></ListItem>
-                        )}
-                      </List>
-                    </Grid>
-                  </Grid>
-                </>
+              </Stack>
+              {!preferences ? (
+                <Skeleton variant="rounded" height={120} />
+              ) : !hasPreferences ? (
+                <Alert severity="info">
+                  You haven&apos;t set any preferences yet. Add them so checks and recommendations fit your diet.
+                </Alert>
               ) : (
-                <Typography>No preferences found.</Typography>
+                <Stack spacing={2.5}>
+                  {PREFERENCE_GROUPS.map(({ key, label, color }) => (
+                    <Box key={key}>
+                      <Typography variant="overline" color="text.secondary">
+                        {label}
+                      </Typography>
+                      <Stack direction="row" spacing={1} useFlexGap sx={{ flexWrap: 'wrap', mt: 0.5 }}>
+                        {preferences[key]?.length ? (
+                          preferences[key].map((item) => <Chip key={item} label={item} color={color} variant="outlined" />)
+                        ) : (
+                          <Typography color="text.secondary">None</Typography>
+                        )}
+                      </Stack>
+                    </Box>
+                  ))}
+                </Stack>
               )}
             </CardContent>
           </Card>
         </Grid>
 
-        {/* Action Buttons Card */}
-        <Grid item xs={12}>
-          <Card elevation={3} sx={{ backgroundColor: '#ff3366 ' }}>
-          <CardHeader 
-            title="Actions"
-            titleTypographyProps={{ 
-                align: 'center',           
-                sx: { 
-                  color: '#000000',
-                  fontWeight: 'bold',
-                  fontSize: '2.2rem',
-                }   
-            }}
-            />
-            <CardContent>
-              <Box display="flex" gap={2} flexWrap="wrap">
-                {/* Logout Button */}
-                <Button 
-                  variant="contained" 
-                  color="secondary" 
-                  onClick={async () => {
-                    await logout();
-                    navigate("/login");
-                  }}
-                >
-                  Logout
-                </Button>
+        <Grid size={{ xs: 12, md: 4 }}>
+          <Card sx={{ height: '100%' }}>
+            <CardContent sx={{ p: 3 }}>
+              <Typography variant="h6" sx={{ mb: 2 }}>
+                Your activity
+              </Typography>
+              <Grid container spacing={1.5}>
+                {STAT_LABELS.map(([key, label]) => (
+                  <Grid key={key} size={6}>
+                    <Box sx={{ p: 1.5, borderRadius: 2, bgcolor: 'background.default' }}>
+                      <Typography variant="h5">{counts ? counts[key] : '–'}</Typography>
+                      <Typography variant="body2" color="text.secondary">
+                        {label}
+                      </Typography>
+                    </Box>
+                  </Grid>
+                ))}
+              </Grid>
+              <Button component={RouterLink} to="/profile/interactions" startIcon={<History />} fullWidth sx={{ mt: 2 }}>
+                View all interactions
+              </Button>
+            </CardContent>
+          </Card>
+        </Grid>
 
-                {/* View Interactions Button */}
-                <Button 
-                  variant="contained" // Solid fill
-                  sx={{
-                    backgroundColor: "#4285F4", // Google-style blue (accessible)
-                    color: "#ffffff", // White text for contrast
-                    border: "1px solid #4285F4", // Match border to fill
-                    "&:hover": {
-                      backgroundColor: "#3367D6", // Darker blue on hover
-                      borderColor: "#3367D6",
-                    },
-                    "&:active": {
-                      backgroundColor: "#2A56C6", // Even darker when pressed
-                    },
-                  }} 
-                  onClick={() => navigate("/profile/interactions")}
-                >
-                  View All Interactions
+        <Grid size={12}>
+          <Card sx={{ borderColor: 'error.light' }}>
+            <CardContent sx={{ p: 3 }}>
+              <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' }, justifyContent: 'space-between' }}>
+                <Box>
+                  <Typography variant="h6">Delete account</Typography>
+                  <Typography color="text.secondary">
+                    Permanently removes your account, preferences and interactions.
+                  </Typography>
+                </Box>
+                <Button color="error" variant="outlined" startIcon={<DeleteForever />} onClick={() => setConfirmOpen(true)}>
+                  Delete account
                 </Button>
-
-                {/* Delete Account Button */}
-                <Button 
-                  variant="contained" // Filled by default
-                  sx={{
-                    backgroundColor: "#000000", // Black fill
-                    color: "#ffffff", // White text
-                    "&:hover": {
-                      backgroundColor: "#333333", // Dark gray on hover
-                      borderColor: "#333333", // Match hover background
-                      color: "#ffffff", // Keep text white
-                    },
-                    "&:active": {
-                      backgroundColor: "#000000", // Return to black when clicked
-                    },
-                  }} 
-                  onClick={() => setDeleteConfirmOpen(true)}
-                >
-                  Delete Account
-                </Button>
-              </Box>
+              </Stack>
             </CardContent>
           </Card>
         </Grid>
       </Grid>
 
-      {/* Delete account confirmation dialog */}
-      <Dialog
-        open={deleteConfirmOpen}
-        onClose={() => setDeleteConfirmOpen(false)}
-      >
-        <DialogTitle>Delete Account?</DialogTitle>
+      <Dialog open={confirmOpen} onClose={() => !deleting && setConfirmOpen(false)}>
+        <DialogTitle>Delete your account?</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Are you sure you want to permanently delete your account? This action cannot be undone.
+            This permanently deletes {user.username}, your preferences and all your interactions. It cannot be undone.
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDeleteConfirmOpen(false)}>Cancel</Button>
-          <Button 
-            onClick={handleDeleteAccount} 
-            color="error"
-            disabled={loading}
-          >
-            {loading ? "Deleting..." : "Delete Account"}
+          <Button onClick={() => setConfirmOpen(false)} disabled={deleting}>
+            Cancel
+          </Button>
+          <Button onClick={handleDelete} color="error" variant="contained" disabled={deleting}>
+            {deleting ? 'Deleting…' : 'Delete account'}
           </Button>
         </DialogActions>
       </Dialog>
-    </Container>
+    </>
   );
-};
-
-export default Profile;
+}

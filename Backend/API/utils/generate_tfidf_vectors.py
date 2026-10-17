@@ -1,38 +1,48 @@
-import pandas as pd
+"""Build TF-IDF vectors from food_text_data.csv (made by utils/preprocess_food_data.py).
+
+Run from Backend/API:  python -m utils.generate_tfidf_vectors
+Writes tfidf_vectors.npz (used by the recommenders) and tfidf_vectorizer.pkl.
+"""
+import logging
 import pickle
-import os
-from sklearn.feature_extraction.text import TfidfVectorizer
+
+import numpy as np
+import pandas as pd
 from scipy.sparse import save_npz
+from sklearn.feature_extraction.text import TfidfVectorizer
 
-# Load food data from CSV
-csv_file = "food_text_data.csv" 
-df = pd.read_csv(csv_file)
+from config import settings
+from services.tfidf import MATRIX_FILE, TEXT_FILE
 
-# Use "text" instead of "ingredients"
-df["text"] = df["text"].fillna("")  # Fill missing values with empty strings
+logger = logging.getLogger(__name__)
 
-# Initialize TF-IDF Vectorizer
-vectorizer = TfidfVectorizer(
-    max_features=100000,  # Limit vocabulary size to reduce space usage
-    stop_words="english",
-    ngram_range=(1, 2)  # Include bigrams for better context
-)
+VECTORIZER_FILE = "tfidf_vectorizer.pkl"
 
-# Fit & Transform text column into TF-IDF Vectors
-tfidf_matrix = vectorizer.fit_transform(df["text"])
 
-# Save the TF-IDF matrix as a compressed sparse format
-tfidf_file = "tfidf_vectors.npz"  # Save in the same folder
-save_npz(tfidf_file, tfidf_matrix)
+def build_vectors(texts: pd.Series):
+    vectorizer = TfidfVectorizer(
+        max_features=100_000,  # caps the vocabulary to keep the matrix a manageable size
+        stop_words="english",
+        ngram_range=(1, 2),  # bigrams capture phrases such as "peanut butter"
+        dtype=np.float32,  # half the memory of the default float64
+    )
+    return vectorizer, vectorizer.fit_transform(texts)
 
-# Save the TF-IDF vectorizer separately (needed for inference)
-vectorizer_file = "tfidf_vectorizer.pkl"  # Save in the same folder
-with open(vectorizer_file, "wb") as f:
-    pickle.dump(vectorizer, f)
 
-# Print file sizes
-tfidf_size = os.path.getsize(tfidf_file) / (1024 * 1024)  # Convert to MB
-vectorizer_size = os.path.getsize(vectorizer_file) / (1024 * 1024)  # Convert to MB
+def main() -> None:
+    data_dir = settings.data_dir
+    foods = pd.read_csv(data_dir / TEXT_FILE, usecols=["text"], dtype=str, keep_default_na=False)
+    logger.info("Vectorising %d products...", len(foods))
+    vectorizer, matrix = build_vectors(foods["text"])
 
-print(f"TF-IDF vectors saved: {tfidf_file} ({tfidf_size:.2f} MB)")
-print(f"Vectorizer saved: {vectorizer_file} ({vectorizer_size:.2f} MB)")
+    save_npz(data_dir / MATRIX_FILE, matrix)
+    with open(data_dir / VECTORIZER_FILE, "wb") as file:
+        pickle.dump(vectorizer, file)
+
+    for name in (MATRIX_FILE, VECTORIZER_FILE):
+        logger.info("Saved %s (%.1f MB)", name, (data_dir / name).stat().st_size / 1024 / 1024)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    main()

@@ -1,35 +1,63 @@
-import pymongo
-import pandas as pd
+"""Export each product's text (name, ingredients, categories, labels) to food_text_data.csv.
 
-# Connect to MongoDB
-client = pymongo.MongoClient("mongodb://localhost:27017/")
-db = client["smart_food_db"]
-food_collection = db["new_products"]
+Run from Backend/API:  python -m utils.preprocess_food_data
+Then build the vectors:  python -m utils.generate_tfidf_vectors
+"""
+import csv
+import logging
 
-# Fetch food items with ingredients, categories, and dietary tags
-cursor = food_collection.find({}, {"product_id": 1, "product_name": 1, "ingredients_tags": 1, "categories_tags": 1, "dietary_restrictions_tags": 1, "ingredients_text": 1})
+from config import settings
+from database.mongo import PRODUCTS, get_mongo_db
+from services.tfidf import TEXT_FILE
 
-# Convert to DataFrame
-food_data = []
-for doc in cursor:
-    text_data = " ".join([
-        doc.get("product_name", ""),  # Product name
-        " ".join(doc.get("ingredients_tags", [])),  # Ingredients
-        " ".join(doc.get("categories_tags", [])),  # Categories
-        " ".join(doc.get("dietary_restrictions_tags", [])),  # Dietary restrictions
-        doc.get("ingredients_text", ""),  # Full ingredients text
-    ])
+logger = logging.getLogger(__name__)
 
-    food_data.append({
-        "food_id": str(doc["product_id"]),  # Food ID
-        "product_name": doc.get("product_name", ""),  # Product name
-        "text": text_data  # Combined text data
-    })
+FIELDS = {
+    "_id": 0,
+    "product_id": 1,
+    "product_name": 1,
+    "ingredients_tags": 1,
+    "categories_tags": 1,
+    "dietary_restrictions_tags": 1,
+    "ingredients_text": 1,
+}
 
-# Create DataFrame
-df = pd.DataFrame(food_data)
 
-# Save to CSV for debugging
-df.to_csv("food_text_data.csv", index=False)
+def _words(value) -> str:
+    if isinstance(value, list):
+        return " ".join(item for item in value if isinstance(item, str))
+    return value if isinstance(value, str) else ""
 
-print(f"Saved {len(df)} food items to 'food_text_data.csv'")
+
+def product_text(doc: dict) -> str:
+    parts = [
+        _words(doc.get("product_name")),
+        _words(doc.get("ingredients_tags")),
+        _words(doc.get("categories_tags")),
+        _words(doc.get("dietary_restrictions_tags")),
+        _words(doc.get("ingredients_text")),
+    ]
+    return " ".join(part for part in parts if part)
+
+
+def main() -> None:
+    output = settings.data_dir / TEXT_FILE
+    output.parent.mkdir(parents=True, exist_ok=True)
+    count = 0
+    # Written row by row: the full product set does not fit comfortably in memory
+    with open(output, "w", newline="", encoding="utf-8") as file:
+        writer = csv.writer(file)
+        writer.writerow(["food_id", "product_name", "text"])
+        for doc in get_mongo_db()[PRODUCTS].find({}, FIELDS, batch_size=5000):
+            if doc.get("product_id") is None:
+                continue
+            writer.writerow([str(doc["product_id"]), _words(doc.get("product_name")), product_text(doc)])
+            count += 1
+            if count % 250_000 == 0:
+                logger.info("Exported %d products...", count)
+    logger.info("Saved %d products to %s", count, output)
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.INFO)
+    main()

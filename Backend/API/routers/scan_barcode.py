@@ -1,33 +1,32 @@
-from fastapi import APIRouter, UploadFile, File, HTTPException
-from dependencies.barcode_reader import scan_barcode
-import pymongo
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
+from fastapi.concurrency import run_in_threadpool
+from pymongo.database import Database
+
+from database.mongo import get_mongo_db
+from dependencies.barcode_reader import UnreadableImage, scan_barcode
+from services.products import CARD_FIELDS, find_product, to_card
 
 router = APIRouter()
 
-# MongoDB Connection
-client = pymongo.MongoClient("mongodb://localhost:27017/")
-db = client["smart_food_db"]
-food_collection = db["new_products"]
+MAX_IMAGE_BYTES = 10 * 1024 * 1024
+
 
 @router.post("/scan")
-async def scan_barcode_api(file: UploadFile = File(...)):
-    """Scans barcode from an uploaded image and checks if it exists in the database."""
-    barcode_data = scan_barcode(await file.read())
+async def scan_barcode_api(file: UploadFile = File(...), db: Database = Depends(get_mongo_db)):
+    """Read a barcode from an uploaded image and look the product up."""
+    image = await file.read(MAX_IMAGE_BYTES + 1)
+    if len(image) > MAX_IMAGE_BYTES:
+        raise HTTPException(413, "Image is larger than 10 MB")
 
-    if not barcode_data:
-        raise HTTPException(status_code=400, detail="No barcode detected.")
-    
-    # Check if barcode exists in the database
-    product = food_collection.find_one(
-        {"product_id": barcode_data},
-        {"_id": 0, "product_id": 1, "product_name": 1, "ingredients_text": 1, "allergens_tags": 1, "nutriments": 1}
-    )
+    try:
+        barcode = await run_in_threadpool(scan_barcode, image)
+    except UnreadableImage as error:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(error))
+    if not barcode:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "No barcode detected.")
 
+    product = await run_in_threadpool(find_product, db, barcode, CARD_FIELDS)
     if not product:
-        raise HTTPException(status_code=404, detail="Product not found in database.")
+        raise HTTPException(status.HTTP_404_NOT_FOUND, f"Barcode {barcode} was read, but the product is not in the database.")
 
-    return {
-        "message": "Barcode successfully scanned!",
-        "barcode": barcode_data,
-        "product_details": product
-    }
+    return {"message": "Barcode successfully scanned!", "barcode": barcode, "product_details": to_card(product)}

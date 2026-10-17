@@ -1,3 +1,3 @@
-The scripts in this folder are not for the main use
-generate interactions.py was written to generate interactions for users in bulk so the recommendations would be better
-rename_field.py was written to sort out documents in Mongo that had issues
+Maintenance scripts, not used by the API itself.
+
+`generate_interactions.py` gives every user random preferences (if they have none) and about 50 synthetic interactions with products that suit those preferences, so the recommenders have data to learn from. Run it from `Backend/API` with `python -m scripts.generate_interactions`.

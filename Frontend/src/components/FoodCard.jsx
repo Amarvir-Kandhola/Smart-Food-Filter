@@ -1,218 +1,78 @@
-import { Card, CardContent, Typography, Chip, Stack, Button, IconButton, Snackbar, Alert } from '@mui/material';
-import { Link } from 'react-router-dom';
-import { Favorite, FavoriteBorder, ThumbUp, ThumbDown, Visibility } from '@mui/icons-material';
-import { useState } from 'react';
-import { logInteraction } from '../api/interactionsApi';
+import { Box, Button, Card, CardActionArea, CardActions, CardContent, Chip, Stack, Typography } from '@mui/material';
+import CheckCircle from '@mui/icons-material/CheckCircle';
+import { Link as RouterLink } from 'react-router-dom';
+import InteractionButtons from './InteractionButtons';
+import NutriScoreBadge from './NutriScoreBadge';
+import ProductImage from './ProductImage';
 
-// FoodCard component to display food details with interaction options
-const FoodCard = ({ food, user, token, selectable = false, onSelect, selected = false }) => {
-  const [interactionState, setInteractionState] = useState({
-    liked: false, // State to track if the product is liked
-    disliked: false, // State to track if the product is disliked
-    favorite: false // State to track if the product is added to favorites
-  });
+const clamp = (lines) => ({
+  display: '-webkit-box',
+  WebkitLineClamp: lines,
+  WebkitBoxOrient: 'vertical',
+  overflow: 'hidden',
+});
 
-  // State for displaying snackbar messages
-  const [snackbar, setSnackbar] = useState({ 
-    open: false, 
-    message: '', 
-    severity: 'success' 
-  });
-
-  // Use food_id if product_id is missing
+/**
+ * A product card used on every list of foods.
+ * - meta: optional label such as "92% match" shown as a chip
+ * - selectable/selected/onSelect: turns the card into a selectable option
+ */
+export default function FoodCard({ food, meta, selectable = false, selected = false, onSelect }) {
   const productId = food.product_id || food.food_id;
+  const name = food.product_name || 'Unknown product';
 
-  if (!productId) { // Check the combined productId value
-    console.error('FoodCard: Missing product identifier', {
-      food_id: food.food_id,
-      product_id: food.product_id,
-      product_name: food.product_name
-    }); // Log error with additional information about the product
-    return null; // Return null if no valid product identifier is found
-  }
-
-  const handleInteraction = async (type) => {
-    if (!user || !token) { 
-      setSnackbar({ // Display a warning message if user or token is missing
-        open: true,
-        message: 'Please log in to interact with products',
-        severity: 'warning'
-      });
-      return;
-    }
-
-    try {
-      await logInteraction(
-        parseInt(user.id, 10), // Convert user ID to integer
-        productId, // Use the valid product ID
-        food.product_name, // Product name for interaction logging
-        type, // Type of interaction (liked, disliked, added_to_favorites)
-        token // Authentication token
-      );
-
-      // Update UI state based on the interaction type
-      setInteractionState(prev => ({
-        ...prev,
-        ...(type === 'liked' && { liked: !prev.liked, disliked: false }),
-        ...(type === 'disliked' && { disliked: !prev.disliked, liked: false }),
-        ...(type === 'added_to_favorites' && { favorite: !prev.favorite })
-      }));
-
-      setSnackbar({
-        open: true,
-        message: getInteractionMessage(type, interactionState), // Get the appropriate message based on interaction type
-        severity: 'success'
-      });
-      
-    } catch (error) {
-      console.error('Interaction failed:', error); // Log any errors that occur during interaction logging
-      setSnackbar({
-        open: true,
-        message: error.response?.data?.detail || error.message || 'Failed to log interaction',
-        severity: 'error'
-      });
-    }
-  };
-
-  const getInteractionMessage = (type, currentState) => {
-    switch(type) {
-      case 'viewed':
-        return 'Product viewed'; // Message for viewing the product
-      case 'liked':
-        return currentState.liked ? 'Like removed' : 'Product liked'; // Message based on like state
-      case 'disliked':
-        return currentState.disliked ? 'Dislike removed' : 'Product disliked'; // Message based on dislike state
-      case 'added_to_favorites':
-        return currentState.favorite ? 'Removed from favorites' : 'Added to favorites'; // Message based on favorite state
-      default:
-        return 'Action completed'; // Default message for any other interaction type
-    }
-  };
-
-  const handleCardClick = () => {
-    if (selectable && onSelect) {
-      onSelect(food); // Call the onSelect function if the card is selectable and an onSelect callback is provided
-    }
-  };
-
-  return (
+  const body = (
     <>
-      <Card 
-  sx={{ 
-    height: '100%',
-    display: 'flex',
-    flexDirection: 'column',
-    justifyContent: 'space-between',
-    p: 2,
-    borderRadius: 3,
-    border: selected ? '2px solid #1976d2' : '1px solid #e0e0e0',
-    backgroundColor: '#fffbe6',
-    boxShadow: selected ? '0 0 0 2px #1976d2' : '0px 2px 8px rgba(0,0,0,0.05)',
-    transition: 'transform 0.2s, box-shadow 0.3s',
-    '&:hover': {
-      transform: 'scale(1.02)',
-      boxShadow: '0 4px 20px rgba(0,0,0,0.15)'
-    },
-    cursor: selectable ? 'pointer' : 'default',
-    position: 'relative'
-  }}
-  onClick={handleCardClick}
->
-  <CardContent sx={{ flexGrow: 1 }}>
-    {/* Content area where product name, nutrition score, and interaction buttons are placed */}
-    <Typography 
-      variant="h6" 
-      gutterBottom 
-      sx={{ minHeight: '64px', fontWeight: 600, color: '#333' }}
-    >
-      {/* Display the product's name or a default message if no name is provided */}
-      {food.product_name || food.name || 'Unknown Product'}
-    </Typography>
-
-    {food.nutriscore_grade && (
-      <Chip 
-        label={`Nutri-Score: ${food.nutriscore_grade.toUpperCase()}`} // Chip displaying nutrition score
-        sx={{ mb: 2 }}
-        color="primary"
-        variant="outlined"
-      />
-    )}
-
-    {/* Button to view product details */}
-    <Button
-      component={Link}
-      to={`/food/${productId}`}
-      variant="contained"
-      fullWidth
-      size="small"
-      startIcon={<Visibility />}
-      onClick={(e) => {
-        e.stopPropagation();
-        handleInteraction('viewed');
-      }}
-      sx={{ mb: 2 }}
-    >
-      View Details
-    </Button>
-
-    {/* Interaction buttons for like, dislike, and adding to favorites */}
-    {user && token && (
-      <Stack direction="row" spacing={1} justifyContent="center">
-        <IconButton
-          color={interactionState.liked ? 'primary' : 'default'}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleInteraction('liked');
-          }}
-          aria-label="like"
-        >
-          <ThumbUp />
-        </IconButton>
-
-        <IconButton
-          color={interactionState.disliked ? 'error' : 'default'}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleInteraction('disliked');
-          }}
-          aria-label="dislike"
-        >
-          <ThumbDown />
-        </IconButton>
-
-        <IconButton
-          color={interactionState.favorite ? 'secondary' : 'default'}
-          onClick={(e) => {
-            e.stopPropagation();
-            handleInteraction('added_to_favorites');
-          }}
-          aria-label="favorite"
-        >
-          {interactionState.favorite ? <Favorite /> : <FavoriteBorder />}
-        </IconButton>
-      </Stack>
-    )}
-  </CardContent>
-</Card>
-
-      {/* Snackbar to display messages */}
-      <Snackbar
-        open={snackbar.open} // If snackbar is open, show it
-        autoHideDuration={4000} // Hide the snackbar after 4 seconds
-        onClose={() => setSnackbar(prev => ({...prev, open: false}))}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-      >
-        {/* Display the snackbar message */}
-        <Alert 
-          severity={snackbar.severity} 
-          sx={{ width: '100%' }}
-          onClose={() => setSnackbar(prev => ({...prev, open: false}))}
-        > 
-          {snackbar.message}
-        </Alert>
-      </Snackbar>
+      <ProductImage src={food.image_url} alt={name} />
+      <CardContent sx={{ flexGrow: 1, pb: 1 }}>
+        <Typography variant="subtitle1" component="h3" sx={{ fontWeight: 700, lineHeight: 1.3, ...clamp(2) }}>
+          {name}
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.25, minHeight: 20, ...clamp(1) }}>
+          {food.brands || ' '}
+        </Typography>
+        <Stack direction="row" spacing={1} useFlexGap sx={{ mt: 1.5, flexWrap: 'wrap', alignItems: 'center' }}>
+          <NutriScoreBadge grade={food.nutriscore_grade} />
+          {food.nova_group && <Chip size="small" variant="outlined" label={`NOVA ${food.nova_group}`} />}
+          {meta && <Chip size="small" color="secondary" variant="outlined" label={meta} />}
+        </Stack>
+      </CardContent>
     </>
   );
-};
 
-export default FoodCard;
+  return (
+    <Card
+      sx={{
+        height: '100%',
+        display: 'flex',
+        flexDirection: 'column',
+        position: 'relative',
+        transition: 'box-shadow 0.2s, border-color 0.2s, transform 0.2s',
+        borderColor: selected ? 'primary.main' : 'divider',
+        boxShadow: selected ? (t) => `0 0 0 2px ${t.palette.primary.main}` : 'none',
+        '&:hover': { boxShadow: '0 8px 24px rgba(31, 42, 31, 0.08)', transform: 'translateY(-2px)' },
+      }}
+    >
+      {selected && (
+        <CheckCircle color="primary" sx={{ position: 'absolute', top: 10, right: 10, zIndex: 1, bgcolor: '#fff', borderRadius: '50%' }} />
+      )}
+      {selectable ? (
+        <CardActionArea
+          onClick={() => onSelect?.(food)}
+          aria-pressed={selected}
+          sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column', alignItems: 'stretch' }}
+        >
+          {body}
+        </CardActionArea>
+      ) : (
+        <Box sx={{ flexGrow: 1, display: 'flex', flexDirection: 'column' }}>{body}</Box>
+      )}
+      <CardActions sx={{ px: 2, pb: 2, pt: 0, justifyContent: 'space-between' }}>
+        <Button component={RouterLink} to={`/food/${encodeURIComponent(productId)}`} size="small" variant="outlined">
+          View details
+        </Button>
+        <InteractionButtons productId={productId} />
+      </CardActions>
+    </Card>
+  );
+}

@@ -1,25 +1,17 @@
-import React from 'react';
-import { Container, Typography } from '@mui/material';
+import { Box } from '@mui/material';
+import QrCodeScanner from '@mui/icons-material/QrCodeScanner';
+import PageHeader from '../components/PageHeader';
 import ScanForm from '../components/ScanForm';
 
-const ScanBarcode = () => {
+export default function ScanBarcode() {
   return (
-    // Main container with maximum width and vertical padding
-    <Container maxWidth="sm" sx={{ py: 4 }}>
-      {/* Page title with centered alignment */}
-      <Typography variant="h4" component="h1" gutterBottom align="center">
-        Barcode Scanner
-      </Typography>
-
-      {/* Page description with centered alignment and bottom margin */}
-      <Typography variant="body1" paragraph align="center" sx={{ mb: 4 }}>
-        Upload an image containing a barcode to get product information
-      </Typography>
-
-      {/* ScanForm component that handles the barcode scanning functionality */}
+    <Box sx={{ maxWidth: 720, mx: 'auto' }}>
+      <PageHeader
+        icon={<QrCodeScanner />}
+        title="Scan a barcode"
+        subtitle="Upload a clear photo of a product's barcode and we'll find it in the database."
+      />
       <ScanForm />
-    </Container>
+    </Box>
   );
-};
-
-export default ScanBarcode;
+}

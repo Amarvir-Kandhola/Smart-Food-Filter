@@ -1,39 +1,35 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
+import { Box, Fab, Paper, Tooltip, Zoom } from '@mui/material';
+import ChatIcon from '@mui/icons-material/Chat';
+import CloseIcon from '@mui/icons-material/Close';
 import Chatbot from 'react-chatbot-kit';
 import 'react-chatbot-kit/build/main.css';
 import './Chatbot.css';
-
 import chatbotConfig from './chatbotConfig';
 import MessageParser from './MessageParser';
 import ActionProvider from './ActionProvider';
 
-const ChatbotWidget = () => {
-  // State to control chatbot visibility (hidden by default)
-  const [showBot, setShowBot] = useState(false);
+export default function ChatbotWidget() {
+  const [open, setOpen] = useState(false);
 
   return (
-    // Main container for the chatbot widget
-    <div className="chatbot-container">
-      {/* Conditionally render chatbot when showBot is true */}
-      {showBot && (
-        <div className="chatbot-widget">
-          {/* Main chatbot component with required props */}
+    <Box sx={{ position: 'fixed', bottom: 20, right: 20, zIndex: (t) => t.zIndex.speedDial, display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 1.5 }}>
+      <Zoom in={open} unmountOnExit>
+        <Paper elevation={8} className="chatbot-widget" sx={{ borderRadius: 3, overflow: 'hidden' }}>
           <Chatbot
-           config={chatbotConfig} // Configuration object
-           messageParser={MessageParser} // Handles incoming messages
-           actionProvider={ActionProvider} // Determines bot responses
+            config={chatbotConfig}
+            messageParser={MessageParser}
+            actionProvider={ActionProvider}
+            headerText="SmartFoodBot"
+            placeholderText="Ask about the site…"
           />
-        </div>
-      )}
-
-      {/* Toggle button to show/hide the chatbot */}
-      {/* Uses an emoji as the button content */}
-      <button className="chatbot-toggle" onClick={() => setShowBot(prev => !prev)}>
-        💬
-      </button>
-      {/* The above button toggles visibility state */}
-    </div>
+        </Paper>
+      </Zoom>
+      <Tooltip title={open ? 'Close chat' : 'Ask SmartFoodBot'} placement="left">
+        <Fab color="primary" onClick={() => setOpen((prev) => !prev)} aria-label={open ? 'Close chat' : 'Open chat'}>
+          {open ? <CloseIcon /> : <ChatIcon />}
+        </Fab>
+      </Tooltip>
+    </Box>
   );
-};
-
-export default ChatbotWidget;
+}

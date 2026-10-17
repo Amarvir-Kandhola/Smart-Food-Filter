@@ -1,7 +1,8 @@
-First run preprocess_food_data.py to generate the CSV file
-Then run generate_tfidf_vectors.py, it needs the generated CSV file to work
-When done successfully generate_tfidf_vectors.py will generate a pkl file and a npz file
-These files are then used in recommend_foods.py and content_based_recommendation.py in their respective endpoints to recommend similar foods
+Builds the TF-IDF files used by the similar-foods (`routers/recommend_foods.py`) and content-based (`routers/content_based_recommendation.py`) recommenders.
 
-Note, my CSV, pkl and npz files are not included in the submission as they take up too much space
-Follow the instructions above to generate them
+Run from `Backend/API`:
+
+1. `python -m utils.preprocess_food_data` exports each product's text from MongoDB to `food_text_data.csv`
+2. `python -m utils.generate_tfidf_vectors` turns that CSV into `tfidf_vectors.npz` and `tfidf_vectorizer.pkl`
+
+The generated files are too large to commit. `test_images/` holds barcode photos used by the barcode tests.

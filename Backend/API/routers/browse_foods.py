@@ -1,35 +1,19 @@
-from fastapi import APIRouter, Query, HTTPException
-from typing import List, Optional
-from pymongo import MongoClient
-from enum import Enum
-from datetime import datetime
-from pydantic import BaseModel, Field 
+from fastapi import APIRouter, Depends, Query
+from pymongo.database import Database
 
-# MongoDB setup
-client = MongoClient("mongodb://localhost:27017/")
-db = client["smart_food_db"]
-users_collection = db["users"]
-foods_collection = db["new_products"]
-interactions_collection = db["user_interactions"]
+from database.mongo import PRODUCTS, get_mongo_db
+from services.products import CARD_FIELDS, to_card
+
 router = APIRouter()
 
 
 @router.get("/foods/")
 def browse_foods(
-    limit: int = Query(10, description="Number of items to return (default: 10)", gt=0),
-    skip: int = Query(0, description="Number of items to skip (for pagination)", ge=0)
+    limit: int = Query(12, gt=0, le=100, description="Number of products to return"),
+    skip: int = Query(0, ge=0, description="Number of products to skip"),
+    db: Database = Depends(get_mongo_db),
 ):
-    """
-    Browse food products with pagination.
-    This endpoint allows users to browse the food database.
-    """
-    # Fetch food products with pagination
-    foods = list(foods_collection.find(
-        {},  # No filtering, fetch all documents
-        {"_id": 0, "product_id": 1, "product_name": 1, "allergens": 1, "ingredients": 1, "nutriments": 1}
-    ).skip(skip).limit(limit))
-
-    if not foods:
-        raise HTTPException(status_code=404, detail="No products found.")
-
-    return {"count": len(foods), "foods": foods}
+    """Page through the product database."""
+    docs = list(db[PRODUCTS].find({}, CARD_FIELDS).skip(skip).limit(limit + 1))
+    products = [to_card(doc) for doc in docs[:limit]]
+    return {"count": len(products), "products": products, "has_more": len(docs) > limit}

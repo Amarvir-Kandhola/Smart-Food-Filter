@@ -1,113 +1,78 @@
-from fastapi import APIRouter, Depends, HTTPException
+import logging
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, Depends
+from pymongo.database import Database
 from sqlalchemy.orm import Session
+
+from database.mongo import INTERACTIONS, USERS, get_mongo_db
+from database.postgres import get_session
+from dependencies.auth import authorize_user, get_bearer_token, get_current_user, revoke_token
 from models.postgres_models import User
-from database.postgres import get_db
-from models.mongo_models import UserSchema
-from database.mongo import mongo_db
-from schemas import UserCreate, UserSchema, PreferencesUpdate
-from datetime import datetime
-from bson import SON  # SON is imported to preserve field order
+from schemas import Preferences, PreferencesResponse, UserOut
+from services.dietary import COMMON_ALLERGENS, DIETARY_RESTRICTIONS, normalize_preferences
 
 router = APIRouter()
+logger = logging.getLogger(__name__)
 
-@router.get("/{user_id}", response_model=UserSchema)
-def get_user(user_id: int, db: Session = Depends(get_db)):
-    """
-    Retrieve user details from PostgreSQL.
-    """
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
+
+@router.get("/me", response_model=UserOut)
+def get_me(current_user: User = Depends(get_current_user)):
+    """The user the access token belongs to."""
+    return current_user
+
+
+@router.get("/preference-options")
+def get_preference_options():
+    """Choices the preferences form offers. Disliked ingredients are free text."""
+    return {"dietary_restrictions": DIETARY_RESTRICTIONS, "allergens": COMMON_ALLERGENS}
+
+
+@router.get("/{user_id}", response_model=UserOut)
+def get_user(user: User = Depends(authorize_user)):
     return user
 
-@router.get("/by-username/{username}", response_model=UserSchema)
-def get_user_by_username(username: str, db: Session = Depends(get_db)):
-    """Retrieve user details by username"""
-    user = db.query(User).filter(User.username == username).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    return user
 
-@router.get("/", response_model=dict)
-def get_all_users(db: Session = Depends(get_db)):
-    """
-    Retrieve all users from PostgreSQL and return the total count.
-    """
-    users = db.query(User).all()
-    total_users = len(users)
-    
-    return {"total_users": total_users, "users": users}
+@router.get("/{user_id}/preferences", response_model=PreferencesResponse)
+def get_user_preferences(user: User = Depends(authorize_user), db: Database = Depends(get_mongo_db)):
+    doc = db[USERS].find_one({"user_id": user.id}, {"_id": 0, "preferences": 1}) or {}
+    # Stored data is returned as-is (normalised), without re-validating it
+    return {"preferences": normalize_preferences(doc.get("preferences"))}
 
 
-@router.put("/{user_id}/preferences")
-async def update_preferences(user_id: int, preferences_update: PreferencesUpdate, db: Session = Depends(get_db)):
-    """
-    Update or insert user preferences in MongoDB under a nested `preferences` field.
-    """
-    # Check if user exists in PostgreSQL
-    db_user = db.query(User).filter(User.id == user_id).first()
-    if not db_user:
-        raise HTTPException(status_code=404, detail="User not found")
-
-    # Use SON to enforce field order
-    update_data = SON([
-        ("user_id", db_user.id),  # Ensure user_id is stored correctly
-        ("user_name", db_user.username),  # Ensure correct username
-        ("preferences", {  # Nest preferences inside the `preferences` field
-            "dietary_restrictions": preferences_update.dietary_restrictions,
-            "allergens": preferences_update.allergens,
-            "disliked_ingredients": preferences_update.disliked_ingredients
-        }),
-        ("updated_at", datetime.utcnow())  # 'updated_at' at the end to indicate last modification
-    ])
-
-    # Update or insert preferences in MongoDB
-    await mongo_db["users"].update_one(
-        {"user_id": db_user.id},  
-        {"$set": update_data},
-        upsert=True  
+@router.put("/{user_id}/preferences", response_model=PreferencesResponse)
+def update_preferences(
+    preferences: Preferences,
+    user: User = Depends(authorize_user),
+    db: Database = Depends(get_mongo_db),
+):
+    db[USERS].update_one(
+        {"user_id": user.id},
+        {
+            "$set": {
+                "user_name": user.username,
+                "preferences": preferences.model_dump(),
+                "updated_at": datetime.now(timezone.utc),
+            }
+        },
+        upsert=True,
     )
+    return {"preferences": preferences}
 
-    return {"message": "Preferences updated successfully"}
-
-
-@router.get("/{user_id}/preferences")
-async def get_user_preferences(user_id: int):
-    """
-    Retrieve user preferences from MongoDB.
-    """
-    user_prefs = await mongo_db["users"].find_one({"user_id": user_id}, {"_id": 0, "preferences": 1})
-    
-    if not user_prefs:
-        raise HTTPException(status_code=404, detail="User preferences not found")
-
-    return user_prefs
 
 @router.delete("/{user_id}")
-def delete_user(user_id: int, db: Session = Depends(get_db)):
-    """
-    Delete a user from PostgreSQL and MongoDB.
-    """
-    # First check if user exists in PostgreSQL
-    user = db.query(User).filter(User.id == user_id).first()
-    if not user:
-        raise HTTPException(status_code=404, detail="User not found")
-    
-    try:
-        # Delete from MongoDB first
-        mongo_db["users"].delete_one({"user_id": user_id})
-        
-        # Then delete from PostgreSQL
-        db.delete(user)
-        db.commit()
-        
-        return {"message": f"User {user_id} deleted successfully from both databases"}
-        
-    except Exception as e:
-        # If something goes wrong with MongoDB deletion, rollback PostgreSQL
-        db.rollback()
-        logger.error(f"Error deleting user {user_id}: {str(e)}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error deleting user: {str(e)}"
-        )
+def delete_user(
+    user: User = Depends(authorize_user),
+    token: str = Depends(get_bearer_token),
+    session: Session = Depends(get_session),
+    db: Database = Depends(get_mongo_db),
+):
+    """Delete the account, its preferences and its interactions."""
+    db[USERS].delete_many({"user_id": user.id})
+    removed = db[INTERACTIONS].delete_many({"user_id": user.id}).deleted_count
+    # Tokens identify users by name, so stop this one working if the name is registered again
+    revoke_token(db, token)
+    session.delete(user)
+    session.commit()
+    logger.info("Deleted user %s and %d interactions", user.id, removed)
+    return {"message": f"User {user.id} deleted successfully", "interactions_removed": removed}

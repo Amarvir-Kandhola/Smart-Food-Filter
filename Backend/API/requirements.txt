@@ -1,26 +1,29 @@
-fastapi[all]
-uvicorn
-psycopg2
-motor
-sqlalchemy
-python-dotenv
-passlib
-python-jose[cryptography]
-python-multipart
-httpx
-requests
-pymongo
-jose
-bcrypt==4.0.1
-scikit-learn
-pandas
-pydantic>=1.10.0,<2.0.0
-email-validator
-opencv-python
-pyzbar
+# Web framework
+fastapi>=0.115
+uvicorn[standard]>=0.30
+python-multipart>=0.0.9
+python-dotenv>=1.0
+pydantic>=2.7
+
+# Databases
+sqlalchemy>=2.0
+psycopg[binary]>=3.1
+pymongo>=4.8
+
+# Auth
+bcrypt>=4.1
+PyJWT>=2.8
+
+# Recommenders (numpy<2 keeps existing svd_model.pkl / scikit-surprise builds compatible)
 numpy<2
-Cython
-setuptools
-wheel
-scikit-surprise
-gpt4all[cuda]
+scipy>=1.11
+pandas>=2.1
+scikit-learn>=1.4
+scikit-surprise>=1.1.4
+
+# Barcode scanning (also needs the zbar system library)
+opencv-python-headless>=4.9
+pyzbar>=0.1.9
+
+# Chatbot
+gpt4all[cuda]>=2.8

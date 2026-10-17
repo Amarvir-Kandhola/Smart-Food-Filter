@@ -1,104 +1,69 @@
-import { useState, useContext } from "react";
-import { Button, TextField, Typography, Box, Link, Paper } from "@mui/material";
-import AuthContext from "../context/AuthContext";
-import { useNavigate, Link as RouterLink } from "react-router-dom";
+import { useState } from 'react';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
+import { Alert, Button, Link, Stack, TextField, Typography } from '@mui/material';
+import AuthCard from '../components/AuthCard';
+import { useAuth } from '../context/contexts';
 
-const Login = () => {
-  // Get login function from authentication context
-  const { login } = useContext(AuthContext);
+export default function Login() {
+  const { login } = useAuth();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  // Form state management
-  const [username, setUsername] = useState(""); // Stores username input
-  const [password, setPassword] = useState(""); // Stores password input
-  const [error, setError] = useState(null); // Stores error messages
-  const [loading, setLoading] = useState(false); // Tracks loading state
-  const navigate = useNavigate(); // Navigation hook
-
-  // Form submission handler
-  const handleLogin = async (e) => {
-    e.preventDefault(); // Prevent default form submission
-    setError(null); // Clear previous errors
-    setLoading(true); // Set loading state
-
-    // Call login function with credentials
-    const result = await login(username, password);
-    setLoading(false); // Reset loading state
-
-    // Handle login result
-    if (result.success) {
-      navigate("/profile"); // Redirect on success
-    } else {
-      setError(result.message); // Show error message
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setLoading(true);
+    try {
+      await login(username.trim(), password);
+      navigate(location.state?.from || '/profile', { replace: true });
+    } catch (err) {
+      setError(err.message);
+      setLoading(false);
     }
   };
 
   return (
-    // Main container with max width and centered alignment
-    <Box sx={{ maxWidth: 450, mx: "auto", mt: 6 }}>
-      {/* Paper component for card-like appearance */}
-      <Paper elevation={4} sx={{ p: 4, backgroundColor: 'background.paper', borderRadius: 3 }}>
-        {/* Page title */}
-        <Typography variant="h4" align="center" gutterBottom>
-          Login
+    <AuthCard
+      title="Welcome back"
+      subtitle="Log in to get recommendations that fit your diet."
+      footer={
+        <Typography variant="body2" color="text.secondary">
+          New here?{' '}
+          <Link component={RouterLink} to="/register">
+            Create an account
+          </Link>
         </Typography>
-
-        {/* Login form */}
-        <form onSubmit={handleLogin}>
-          {/* Username input field */}
-          <TextField
-            label="Username"
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-            fullWidth
-            margin="normal"
-            required
-          />
-
-          {/* Password input field */}
-          <TextField
-            label="Password"
-            type="password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            fullWidth
-            margin="normal"
-            required
-          />
-
-          {/* Error message display */}
-          {error && (
-            <Typography color="error" sx={{ mt: 2 }}>
-              {error}
-            </Typography>
-          )}
-
-          {/* Login button with loading state */}
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            fullWidth
-            sx={{ mt: 3 }}
-            disabled={loading}
-          >
-            {loading ? "Logging in..." : "Login"}
-          </Button>
-
-          {/* Registration and password reset links */}
-          <Box sx={{ mt: 3, textAlign: "center" }}>
-            <Link component={RouterLink} to="/register" underline="hover">
-              Don't have an account? Register
-            </Link>
-            <Box sx={{ mt: 1 }}>
-              <Link component={RouterLink} to="/reset-password" underline="hover">
-                Forgot password?
-              </Link>
-            </Box>
-          </Box>
-        </form>
-      </Paper>
-    </Box>
+      }
+    >
+      <Stack component="form" spacing={2} onSubmit={handleSubmit}>
+        {error && <Alert severity="error">{error}</Alert>}
+        <TextField
+          label="Username"
+          value={username}
+          onChange={(event) => setUsername(event.target.value)}
+          autoComplete="username"
+          autoFocus
+          required
+        />
+        <TextField
+          label="Password"
+          type="password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+          autoComplete="current-password"
+          required
+        />
+        <Link component={RouterLink} to="/reset-password" variant="body2" sx={{ alignSelf: 'flex-end' }}>
+          Forgot password?
+        </Link>
+        <Button type="submit" variant="contained" size="large" disabled={loading}>
+          {loading ? 'Logging in…' : 'Log in'}
+        </Button>
+      </Stack>
+    </AuthCard>
   );
-};
-
-export default Login;
+}

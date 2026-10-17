@@ -1,113 +1,62 @@
 import { useState } from 'react';
-import { 
-  TextField,
-  InputAdornment,
-  IconButton,
-  Select,
-  MenuItem,
-  Box,
-  Button
-} from '@mui/material';
+import { Button, InputAdornment, MenuItem, Paper, Stack, TextField } from '@mui/material';
 import SearchIcon from '@mui/icons-material/Search';
 
-const SearchBar = ({ onSearch }) => {
-  // State for search input and type selection
-  const [searchTerm, setSearchTerm] = useState(''); // Current search text input
-  const [searchType, setSearchType] = useState('product_name'); // Default search by product name
+const SEARCH_TYPES = [
+  { value: 'name', label: 'Name', placeholder: 'e.g. peanut butter' },
+  { value: 'barcode', label: 'Barcode', placeholder: 'e.g. 3017620422003' },
+  { value: 'ingredients', label: 'Ingredients', placeholder: 'e.g. oats, honey' },
+  { value: 'allergens', label: 'Allergens', placeholder: 'e.g. milk, peanuts' },
+];
 
+// Calls onSearch({ name | barcode | ingredients | allergens: text })
+export default function SearchBar({ onSearch, loading = false, initialType = 'name', initialTerm = '' }) {
+  const [term, setTerm] = useState(initialTerm);
+  const [type, setType] = useState(initialType);
+  const current = SEARCH_TYPES.find((option) => option.value === type);
 
-  // Handles form submission and initiates search
-  const handleSubmit = (e) => {
-    e.preventDefault();
-    if (!searchTerm.trim()) {
-      return; // Skip empty searches
-    }
-    
-    // Maps frontend search types to backend parameter names
-    const paramMap = {
-      product_name: 'name', 
-      barcode: 'barcode',
-      ingredients: 'ingredients',
-      allergens: 'allergens'
-    };
-    
-    // Convert to backend-compatible parameter
-    const backendParam = paramMap[searchType];
-    const params = { [backendParam]: searchTerm };
-    onSearch(params);
+  const handleSubmit = (event) => {
+    event.preventDefault();
+    if (term.trim()) onSearch({ [type]: term.trim() });
   };
 
   return (
-    // Main container with styling for the search bar
-    <Box
-      component="form"
-      onSubmit={handleSubmit}
-      sx={{
-        display: 'flex',
-        alignItems: 'center',
-        gap: 2,
-        width: '100%',
-        backgroundColor: 'background.paper',
-        borderRadius: 2,
-        boxShadow: '0px 4px 10px rgba(0,0,0,0.1)',
-        p: 2,
-      }}
-    >
-      {/* Search type dropdown selector */}
-      <Select
-        value={searchType}
-        onChange={(e) => setSearchType(e.target.value)}
-        sx={{
-          minWidth: 150,
-          bgcolor: 'white',
-          borderRadius: 1,
-        }}
-      >
-        <MenuItem value="product_name">Name</MenuItem>
-        <MenuItem value="barcode">Barcode</MenuItem>
-        <MenuItem value="ingredients">Ingredients</MenuItem>
-        <MenuItem value="allergens">Allergens</MenuItem>
-      </Select>
-        
-      {/* Main search input field with search icon */}
-      <TextField
-        fullWidth
-        variant="outlined"
-        value={searchTerm}
-        onChange={(e) => setSearchTerm(e.target.value)}
-        placeholder={`Search by ${searchType}...`}
-        sx={{
-          bgcolor: 'white',
-          borderRadius: 1,
-        }}
-        InputProps={{
-          endAdornment: (
-            <InputAdornment position="end">
-              <IconButton type="submit">
-                <SearchIcon />
-              </IconButton>
-            </InputAdornment>
-          ),
-        }}
-      />
-
-      {/* Primary search button */}
-      <Button
-        type="submit"
-        variant="contained"
-        color="primary"
-        sx={{
-          minWidth: 100,
-          height: '100%',
-          textTransform: 'none',
-          fontWeight: 'bold',
-        }}
-      >
-        Search
-      </Button>
-    </Box>
+    <Paper variant="outlined" component="form" onSubmit={handleSubmit} sx={{ p: 1.5, mb: 4 }}>
+      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1.5}>
+        <TextField
+          select
+          label="Search by"
+          value={type}
+          onChange={(event) => setType(event.target.value)}
+          sx={{ minWidth: { sm: 160 } }}
+          size="medium"
+        >
+          {SEARCH_TYPES.map((option) => (
+            <MenuItem key={option.value} value={option.value}>
+              {option.label}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          fullWidth
+          value={term}
+          onChange={(event) => setTerm(event.target.value)}
+          placeholder={current.placeholder}
+          label={`Product ${current.label.toLowerCase()}`}
+          slotProps={{
+            input: {
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon />
+                </InputAdornment>
+              ),
+            },
+          }}
+        />
+        <Button type="submit" variant="contained" size="large" disabled={loading || !term.trim()} sx={{ minWidth: 120 }}>
+          {loading ? 'Searching…' : 'Search'}
+        </Button>
+      </Stack>
+    </Paper>
   );
-    
-};
-
-export default SearchBar;
+}

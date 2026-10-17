@@ -1,119 +1,77 @@
-import { useState, useContext } from "react";
-import { useNavigate } from "react-router-dom";
-import { TextField, Button, Container, Typography, Box, Alert } from "@mui/material";
-import AuthContext from "../context/AuthContext"; 
+import { useState } from 'react';
+import { Link as RouterLink } from 'react-router-dom';
+import { Alert, Box, Button, Link, Stack, TextField, Typography } from '@mui/material';
+import AuthCard from '../components/AuthCard';
+import { requestPasswordReset } from '../api/authApi';
 
-const RequestPasswordReset = () => {
-  // Initialize navigation
-  const navigate = useNavigate();
+export default function RequestPasswordReset() {
+  const [username, setUsername] = useState('');
+  const [token, setToken] = useState(null);
+  const [error, setError] = useState(null);
+  const [loading, setLoading] = useState(false);
 
-  // Get the requestPasswordReset function from the AuthContext
-  const { requestPasswordReset } = useContext(AuthContext);
-
-  // Form state management
-  const [username, setUsername] = useState(""); // Stores username input
-  const [error, setError] = useState(null); // Stores error messages
-  const [success, setSuccess] = useState(false); // Tracks success state
-  const [loading, setLoading] = useState(false); // Tracks loading state
-  const [resetToken, setResetToken] = useState(null); // Store the reset token
-
-  // Form submission handler
-  const handleSubmit = async (e) => {
-    e.preventDefault(); // Prevent default form submission
-    setLoading(true); // Set loading state
-    setError(null); // Clear previous errors
-    setResetToken(null); // Reset the token state
-
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setError(null);
+    setLoading(true);
     try {
-      console.log("Requesting password reset for:", username);
-      const result = await requestPasswordReset(username);
-      console.log("Password reset result:", result);
-      
-      if (result.success) {
-        // On success:
-        setSuccess(true);
-        
-        // Store the reset token to display it on the page (for development purposes only)
-        if (result.token) {
-          setResetToken(result.token);
-          console.log("Reset token received:", result.token);
-        } else {
-          console.warn("No reset token found in the response");
-        }
-        
-        // Redirect to confirmation page after a short delay
-        setTimeout(() => {
-          navigate("/reset-password/confirm");
-        }, 3000);
-      } else {
-        // Handle error from the service
-        setError(result.message || "Failed to reset password");
-      }
-    } catch (error) {
-      // Handle unexpected errors
-      console.error("Unexpected error during password reset:", error);
-      setError("An unexpected error occurred. Please try again.");
+      const data = await requestPasswordReset(username.trim());
+      setToken(data.reset_token);
+    } catch (err) {
+      setError(err.message);
     } finally {
-      setLoading(false); // Reset loading state
+      setLoading(false);
     }
   };
 
   return (
-    // Main container with max width
-    <Container maxWidth="sm">
-      {/* Outer box with top margin */}
-      <Box sx={{ mt: 4 }}>
-        {/* Page title */}
-        <Typography variant="h4" gutterBottom>Reset Password</Typography>
-        {/* Page description */}
-        <Typography sx={{ mb: 2 }}>Enter your username to receive a password reset link</Typography>
-        
-        {/* Success message display */}
-        {success && (
-          <Alert severity="success" sx={{ mb: 2 }}>
-            Reset token generated successfully.
-            {resetToken && (
-              <Typography variant="body2" sx={{ mt: 1, wordBreak: "break-all" }}>
-                <strong>Token:</strong> {resetToken}
-              </Typography>
-            )}
+    <AuthCard
+      title="Reset your password"
+      subtitle="Enter your username to get a reset token."
+      footer={
+        <Link component={RouterLink} to="/login" variant="body2">
+          Back to log in
+        </Link>
+      }
+    >
+      {token ? (
+        <Stack spacing={2}>
+          <Alert severity="success">
+            Reset token created. It is valid for 15 minutes.
           </Alert>
-        )}
-        
-        {/* Error message display */}
-        {error && (
-          <Alert severity="error" sx={{ mb: 2 }}>
-            {error}
-          </Alert>
-        )}
-        
-        {/* Password reset form */}
-        <form onSubmit={handleSubmit}>
-          {/* Username input field */}
+          <Typography variant="body2" color="text.secondary">
+            This demo has no email service, so the token is shown here instead of being emailed.
+          </Typography>
+          <Box
+            sx={{ p: 1.5, bgcolor: 'background.default', borderRadius: 2, fontFamily: 'monospace', fontSize: 12, wordBreak: 'break-all' }}
+          >
+            {token}
+          </Box>
+          <Button
+            variant="contained"
+            size="large"
+            component={RouterLink}
+            to={`/reset-password/confirm?token=${encodeURIComponent(token)}`}
+          >
+            Choose a new password
+          </Button>
+        </Stack>
+      ) : (
+        <Stack component="form" spacing={2} onSubmit={handleSubmit}>
+          {error && <Alert severity="error">{error}</Alert>}
           <TextField
             label="Username"
-            fullWidth
-            margin="normal"
             value={username}
-            onChange={(e) => setUsername(e.target.value)}
+            onChange={(event) => setUsername(event.target.value)}
+            autoComplete="username"
+            autoFocus
             required
           />
-
-          {/* Submit button with loading state */}
-          <Button
-            type="submit"
-            variant="contained"
-            color="primary"
-            fullWidth
-            sx={{ mt: 2 }}
-            disabled={loading}
-          >
-            {loading ? "Sending..." : "Request Reset"}
+          <Button type="submit" variant="contained" size="large" disabled={loading}>
+            {loading ? 'Requesting…' : 'Get reset token'}
           </Button>
-        </form>
-      </Box>
-    </Container>
+        </Stack>
+      )}
+    </AuthCard>
   );
-};
-
-export default RequestPasswordReset;
+}

@@ -1,96 +1,77 @@
-import { BrowserRouter as Router, Routes, Route } from "react-router-dom";
-import Home from "./pages/Home";
-import BrowseFoods from "./pages/BrowseFoods";
-import Navbar from "./components/Navbar";
-import { AuthProvider } from "./context/AuthContext";
-import Login from "./pages/Login";
-import Register from "./pages/Register";
-import Profile from "./pages/Profile";
-import UpdatePreferences from "./pages/UpdatePreferences";
-import RequestPasswordReset from "./pages/RequestPasswordReset";
-import ConfirmPasswordReset from "./pages/ConfirmPasswordReset";
-import ProtectedRoute from "./components/ProtectedRoute";
-import SearchFoods from "./pages/SearchFoods";
-import ProductDetail from './pages/ProductDetail';
+import { BrowserRouter, Route, Routes } from 'react-router-dom';
+import Layout from './components/Layout';
+import ProtectedRoute from './components/ProtectedRoute';
+import { AuthProvider } from './context/AuthContext';
+import { InteractionsProvider } from './context/InteractionsContext';
+import { NotificationProvider } from './context/NotificationContext';
+import BrowseFoods from './pages/BrowseFoods';
 import CheckSuitabilityPage from './pages/CheckSuitabilityPage';
-import ScanBarcode from './pages/ScanBarcode';
-import PreferencesRecommendations from './pages/PreferencesRecommendations';
-import UserInteractions from "./pages/UserInteractions";
-import FoodSearch from './pages/FoodSearch';
-import SimilarFoods from './pages/SimilarFoods';
-import ContentBasedRecommendations from './pages/ContentBasedRec';
-import CollaborativeRecommendations from './pages/CollaborativeRecommendations';
-import PopularRecommendations from './pages/PopularRecommendations';
-import MLRecommendations from './pages/MLRecommendations';
 import ConfigPage from './pages/ConfigPage';
-import ChatbotWidget from './components/chatbot/Chatbot';
+import ConfirmPasswordReset from './pages/ConfirmPasswordReset';
+import FoodSearch from './pages/FoodSearch';
+import Home from './pages/Home';
+import Login from './pages/Login';
+import NotFound from './pages/NotFound';
+import ProductDetail from './pages/ProductDetail';
+import Profile from './pages/Profile';
+import Recommendations from './pages/Recommendations';
+import { RECOMMENDERS } from './pages/recommenders';
+import Register from './pages/Register';
+import RequestPasswordReset from './pages/RequestPasswordReset';
+import ScanBarcode from './pages/ScanBarcode';
+import SearchFoods from './pages/SearchFoods';
+import SimilarFoods from './pages/SimilarFoods';
+import UpdatePreferences from './pages/UpdatePreferences';
+import UserInteractions from './pages/UserInteractions';
 
-function App() {
+const protect = (element) => <ProtectedRoute>{element}</ProtectedRoute>;
+
+export function AppRoutes() {
   return (
-    <AuthProvider>
-      <Router>
-        <Navbar />
-        <ChatbotWidget />
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/browse" element={<BrowseFoods />} />
-          <Route path="/search" element={<SearchFoods />} />
-          <Route path="/food/:id" element={<ProductDetail />} />
-          <Route path="/find-similar" element={<FoodSearch />} />
-          <Route path="/similar-foods/:product_id" element={<SimilarFoods />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          <Route path="/reset-password" element={<RequestPasswordReset />} />
-          <Route path="/reset-password/confirm" element={<ConfirmPasswordReset />} />
-          <Route path="/check-food" element={<CheckSuitabilityPage />} />
-          <Route path="/scan-barcode" element={<ScanBarcode />} />
-          <Route path="/config" element={<ConfigPage />} />
+    <Routes>
+      <Route element={<Layout />}>
+        <Route path="/" element={<Home />} />
+        <Route path="/browse" element={<BrowseFoods />} />
+        <Route path="/search" element={<SearchFoods />} />
+        <Route path="/food/:id" element={<ProductDetail />} />
+        <Route path="/find-similar" element={<FoodSearch />} />
+        <Route path="/similar-foods/:product_id" element={<SimilarFoods />} />
+        <Route path="/scan-barcode" element={<ScanBarcode />} />
+        <Route path="/config" element={<ConfigPage />} />
+        <Route path="/login" element={<Login />} />
+        <Route path="/register" element={<Register />} />
+        <Route path="/reset-password" element={<RequestPasswordReset />} />
+        <Route path="/reset-password/confirm" element={<ConfirmPasswordReset />} />
 
-          {/* Protected routes */}
-          <Route path="/contentBased-recommendations" element={
-            <ProtectedRoute>
-              <ContentBasedRecommendations />
-            </ProtectedRoute>
-          } />
-          <Route path="/collaborative-recommendations" element={
-            <ProtectedRoute>
-              <CollaborativeRecommendations />
-            </ProtectedRoute>
-          } />
-          <Route path="/profile/interactions" element={
-            <ProtectedRoute>
-              <UserInteractions />
-            </ProtectedRoute>
-          } />
-          <Route path="/preferences-recommendations" element={
-            <ProtectedRoute>
-              <PreferencesRecommendations />
-            </ProtectedRoute>
-          } />
-          <Route path="/popular-recommendations" element={
-            <ProtectedRoute>
-              <PopularRecommendations />
-            </ProtectedRoute>
-          } />
-          <Route path="ml-recommendations" element={
-            <ProtectedRoute>
-              <MLRecommendations />
-            </ProtectedRoute>
-          } />
-          <Route path="/profile" element={
-            <ProtectedRoute>
-              <Profile />
-            </ProtectedRoute>
-          } />
-          <Route path="/profile/preferences" element={
-            <ProtectedRoute>
-              <UpdatePreferences />
-            </ProtectedRoute>
-          } />
-        </Routes>
-      </Router>
-    </AuthProvider>
+        <Route path="/check-food" element={protect(<CheckSuitabilityPage />)} />
+        {RECOMMENDERS.map(({ path }) => (
+          <Route key={path} path={path} element={protect(<Recommendations />)} />
+        ))}
+        <Route path="/profile" element={protect(<Profile />)} />
+        <Route path="/profile/preferences" element={protect(<UpdatePreferences />)} />
+        <Route path="/profile/interactions" element={protect(<UserInteractions />)} />
+        <Route path="*" element={<NotFound />} />
+      </Route>
+    </Routes>
   );
 }
 
-export default App;
+export function Providers({ children }) {
+  return (
+    <NotificationProvider>
+      <AuthProvider>
+        <InteractionsProvider>{children}</InteractionsProvider>
+      </AuthProvider>
+    </NotificationProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <Providers>
+      <BrowserRouter>
+        <AppRoutes />
+      </BrowserRouter>
+    </Providers>
+  );
+}

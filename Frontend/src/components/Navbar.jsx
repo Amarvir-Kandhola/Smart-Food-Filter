@@ -1,131 +1,201 @@
-import { Link } from "react-router-dom";
-import { AppBar, Toolbar, Typography, Button, Box, Menu, MenuItem } from "@mui/material";
-import { useContext, useState } from "react";
-import AuthContext from "../context/AuthContext";
+import { useState } from 'react';
+import { Link as RouterLink, useLocation, useNavigate } from 'react-router-dom';
+import {
+  AppBar,
+  Avatar,
+  Box,
+  Button,
+  Container,
+  Divider,
+  Drawer,
+  IconButton,
+  List,
+  ListItemButton,
+  ListItemText,
+  ListSubheader,
+  Menu,
+  MenuItem,
+  Toolbar,
+  Typography,
+} from '@mui/material';
+import EnergySavingsLeaf from '@mui/icons-material/EnergySavingsLeaf';
+import MenuIcon from '@mui/icons-material/Menu';
+import { useAuth } from '../context/contexts';
+import { ACCOUNT_LINKS, FOOD_LINKS, MEMBER_LINKS, SYSTEM_LINK, isActive } from './navigation';
 
-function Navbar() {
-  // Get authentication state and methods from context
-  const { isAuthenticated, logout, user } = useContext(AuthContext);
-  // State for dropdown menu control
-  const [anchorEl, setAnchorEl] = useState(null);
-  const open = Boolean(anchorEl);
-
-  // Handlers for dropdown menu open/close
-  const handleMenuOpen = (event) => {
-    setAnchorEl(event.currentTarget);
-  };
-
-  const handleMenuClose = () => {
-    setAnchorEl(null);
-  };
-
+function Brand() {
   return (
-    <AppBar position="static">
-      <Toolbar>
-        {/* Application title with flex grow to push other elements */}
-        <Typography variant="h6" style={{ flexGrow: 1 }}>
-          Smart Food Filter - Personalized Dietary System
-        </Typography>
-        
-        {/* Main navigation buttons container */}
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          {/* Core navigation links (available to all users) */}
-          <Button color="inherit" component={Link} to="/">Home</Button>
-          <Button color="inherit" component={Link} to="/browse">Browse</Button>
-          <Button color="inherit" component={Link} to="/search">Search</Button>
-          <Button color="inherit" component={Link} to="/scan-barcode">Scan Barcode</Button>
-          
-          {/* TF-IDF Recommender - Available to all users */}
-          <Button color="inherit" component={Link} to="/find-similar">
-            Find Similar Foods
-          </Button>
-
-          {/* Config Page - Available to all users */}
-          <Button color="inherit" component={Link} to="/config">
-            System Config
-          </Button>
-
-          {/* Authenticated user only navigation */}
-          {isAuthenticated && (
-            <>
-              {/* Recommendations dropdown menu */}
-              <Button 
-                color="inherit" 
-                onClick={handleMenuOpen}
-                aria-controls="recommendations-menu"
-                aria-haspopup="true"
-              >
-                My Recommendations
-              </Button>
-              <Menu
-                id="recommendations-menu"
-                anchorEl={anchorEl}
-                open={open}
-                onClose={handleMenuClose}
-              >
-                {/* Recommendation type menu items */}
-                <MenuItem 
-                  component={Link} 
-                  to="/preferences-recommendations" 
-                  onClick={handleMenuClose}
-                >
-                  Preferences Based Recommendations
-                </MenuItem>
-                <MenuItem 
-                  component={Link} 
-                  to="/contentBased-recommendations" 
-                  onClick={handleMenuClose}
-                >
-                  Content-Based Filtering Recommendations
-                </MenuItem>
-                <MenuItem 
-                  component={Link} 
-                  to="/collaborative-recommendations" 
-                  onClick={handleMenuClose}
-                >
-                  Collaborative Filtering Recommendations
-                </MenuItem>
-                <MenuItem 
-                  component={Link} 
-                  to="/popular-recommendations" 
-                  onClick={handleMenuClose}
-                >
-                  Popularity-Based Recommendations
-                </MenuItem>
-                <MenuItem
-                  component={Link}
-                  to="/ml-recommendations"
-                  onClick={handleMenuClose}
-                >
-                  Machine Learning Recommendations
-                </MenuItem>
-              </Menu>
-
-              {/* Additional authenticated user links */}
-              <Button color="inherit" component={Link} to="/check-food">
-                Check Food Suitability
-              </Button>
-              <Button color="inherit" component={Link} to="/profile">
-                Profile
-              </Button>
-            </>
-          )}
-        </Box>
-
-        {/* Auth section (right-aligned) */}
-        <Box sx={{ marginLeft: 'auto' }}>
-          {isAuthenticated ? (
-            <Button color="inherit" onClick={logout}>Logout</Button>
-          ) : (
-            <>
-              <Button color="inherit" component={Link} to="/login">Login</Button>
-              <Button color="inherit" component={Link} to="/register">Register</Button>
-            </>
-          )}
-        </Box>
-      </Toolbar>
-    </AppBar>
+    <Box
+      component={RouterLink}
+      to="/"
+      sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.primary', textDecoration: 'none', mr: 3 }}
+    >
+      <Box sx={{ bgcolor: 'primary.main', color: '#fff', borderRadius: 2, p: 0.75, display: 'flex' }}>
+        <EnergySavingsLeaf fontSize="small" />
+      </Box>
+      <Typography variant="h6" component="span" sx={{ fontWeight: 800, letterSpacing: '-0.02em', whiteSpace: 'nowrap' }}>
+        Smart Food Filter
+      </Typography>
+    </Box>
   );
 }
 
-export default Navbar;
+function NavButton({ link, pathname }) {
+  const active = isActive(link, pathname);
+  return (
+    <Button
+      component={RouterLink}
+      to={link.to}
+      color={active ? 'primary' : 'inherit'}
+      sx={{
+        fontWeight: active ? 700 : 500,
+        bgcolor: active ? 'rgba(46, 125, 50, 0.08)' : 'transparent',
+        whiteSpace: 'nowrap',
+      }}
+    >
+      {link.label}
+    </Button>
+  );
+}
+
+function MobileDrawer({ open, onClose, pathname, isAuthenticated, onLogout }) {
+  const section = (title, links) => (
+    <List subheader={<ListSubheader disableSticky>{title}</ListSubheader>} dense>
+      {links.map((link) => (
+        <ListItemButton
+          key={link.to}
+          component={RouterLink}
+          to={link.to}
+          selected={isActive(link, pathname)}
+          onClick={onClose}
+        >
+          <ListItemText primary={link.label} />
+        </ListItemButton>
+      ))}
+    </List>
+  );
+
+  return (
+    <Drawer anchor="right" open={open} onClose={onClose}>
+      <Box sx={{ width: 280 }} role="navigation">
+        {section('Foods', FOOD_LINKS)}
+        {isAuthenticated && section('For you', MEMBER_LINKS)}
+        {isAuthenticated && section('Account', ACCOUNT_LINKS)}
+        {section('More', [SYSTEM_LINK])}
+        <Divider />
+        <Box sx={{ p: 2, display: 'flex', gap: 1 }}>
+          {isAuthenticated ? (
+            <Button fullWidth variant="outlined" onClick={onLogout}>
+              Log out
+            </Button>
+          ) : (
+            <>
+              <Button fullWidth variant="outlined" component={RouterLink} to="/login" onClick={onClose}>
+                Log in
+              </Button>
+              <Button fullWidth variant="contained" component={RouterLink} to="/register" onClick={onClose}>
+                Sign up
+              </Button>
+            </>
+          )}
+        </Box>
+      </Box>
+    </Drawer>
+  );
+}
+
+export default function Navbar() {
+  const { isAuthenticated, user, logout } = useAuth();
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const [drawerOpen, setDrawerOpen] = useState(false);
+  const [accountAnchor, setAccountAnchor] = useState(null);
+
+  const handleLogout = async () => {
+    setAccountAnchor(null);
+    setDrawerOpen(false);
+    await logout();
+    navigate('/');
+  };
+
+  const links = isAuthenticated ? [...FOOD_LINKS, ...MEMBER_LINKS] : FOOD_LINKS;
+
+  return (
+    <AppBar position="sticky">
+      <Container maxWidth="xl">
+        <Toolbar disableGutters sx={{ gap: 0.5 }}>
+          <Brand />
+
+          <Box sx={{ display: { xs: 'none', lg: 'flex' }, gap: 0.5, flexGrow: 1 }}>
+            {links.map((link) => (
+              <NavButton key={link.to} link={link} pathname={pathname} />
+            ))}
+          </Box>
+          <Box sx={{ flexGrow: 1, display: { lg: 'none' } }} />
+
+          <Box sx={{ display: { xs: 'none', lg: 'flex' }, alignItems: 'center', gap: 1 }}>
+            <NavButton link={SYSTEM_LINK} pathname={pathname} />
+            {isAuthenticated ? (
+              <>
+                <Button
+                  color="inherit"
+                  onClick={(event) => setAccountAnchor(event.currentTarget)}
+                  startIcon={
+                    <Avatar sx={{ width: 28, height: 28, bgcolor: 'secondary.main', fontSize: 14 }}>
+                      {user?.username?.[0]?.toUpperCase()}
+                    </Avatar>
+                  }
+                  aria-haspopup="menu"
+                  aria-controls={accountAnchor ? 'account-menu' : undefined}
+                >
+                  {user?.username}
+                </Button>
+                <Menu
+                  id="account-menu"
+                  anchorEl={accountAnchor}
+                  open={Boolean(accountAnchor)}
+                  onClose={() => setAccountAnchor(null)}
+                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                >
+                  {ACCOUNT_LINKS.map((link) => (
+                    <MenuItem key={link.to} component={RouterLink} to={link.to} onClick={() => setAccountAnchor(null)}>
+                      {link.label}
+                    </MenuItem>
+                  ))}
+                  <Divider />
+                  <MenuItem onClick={handleLogout}>Log out</MenuItem>
+                </Menu>
+              </>
+            ) : (
+              <>
+                <Button color="inherit" component={RouterLink} to="/login">
+                  Log in
+                </Button>
+                <Button variant="contained" component={RouterLink} to="/register">
+                  Sign up
+                </Button>
+              </>
+            )}
+          </Box>
+
+          <IconButton
+            sx={{ display: { lg: 'none' } }}
+            onClick={() => setDrawerOpen(true)}
+            aria-label="Open menu"
+            edge="end"
+          >
+            <MenuIcon />
+          </IconButton>
+        </Toolbar>
+      </Container>
+      <MobileDrawer
+        open={drawerOpen}
+        onClose={() => setDrawerOpen(false)}
+        pathname={pathname}
+        isAuthenticated={isAuthenticated}
+        onLogout={handleLogout}
+      />
+    </AppBar>
+  );
+}

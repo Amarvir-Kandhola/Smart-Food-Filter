@@ -1,43 +1,45 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends
+from fastapi.responses import JSONResponse
+from pymongo.database import Database
+from sqlalchemy import text
 from sqlalchemy.orm import Session
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.sql import text  
-from database.postgres import get_db
-from database.mongo import mongo_db
+
+from config import settings
+from database.mongo import get_mongo_db
+from database.postgres import get_session
+from routers import chatbot, ml_model_recommend
+from services import tfidf
 
 router = APIRouter()
 
-@router.get("/", tags=["Health"])
-async def health_check():
-    """
-    Health check endpoint that verifies:
-    - PostgreSQL database connection
-    - MongoDB connection
-    """
-    postgres_status = "OK"
-    mongo_status = "OK"
 
-    # Check PostgreSQL connection
+def _optional(loaded: bool, present: bool) -> str:
+    return "loaded" if loaded else "available" if present else "missing"
+
+
+@router.get("/")
+def health_check(session: Session = Depends(get_session), db: Database = Depends(get_mongo_db)):
+    """Database connectivity, plus whether the optional model files are in place."""
+    services = {}
     try:
-        db: Session = next(get_db())  # Get database session
-        db.execute(text("SELECT 1"))  # text() for SQL query
-    except SQLAlchemyError as e:
-        postgres_status = f"PostgreSQL error: {str(e)}"
-
-    # Check MongoDB connection (ASYNC fix)
+        session.execute(text("SELECT 1"))
+        services["postgres"] = "ok"
+    except Exception as error:
+        services["postgres"] = f"error: {error.__class__.__name__}"
     try:
-        mongo_response = await mongo_db.client.admin.command("ping")  
-        if mongo_response["ok"] != 1:
-            mongo_status = "MongoDB unreachable"
-    except Exception as e:
-        mongo_status = f"MongoDB error: {str(e)}"
+        db.command("ping")
+        services["mongo"] = "ok"
+    except Exception as error:
+        services["mongo"] = f"error: {error.__class__.__name__}"
 
-    # Return status
-    if postgres_status == "OK" and mongo_status == "OK":
-        return {"status": "OK", "message": "All systems operational"}
-    
-    # Return failure message
-    raise HTTPException(
-        status_code=500, 
-        detail={"status": "FAIL", "postgres": postgres_status, "mongo": mongo_status}
-    )
+    services["tfidf"] = _optional(tfidf.is_loaded(), tfidf.files_present())
+    services["svd_model"] = _optional(ml_model_recommend.is_loaded(), settings.svd_model_path.exists())
+    services["chatbot"] = _optional(chatbot.is_loaded(), chatbot.model_file_present())
+
+    healthy = services["postgres"] == "ok" and services["mongo"] == "ok"
+    body = {
+        "status": "OK" if healthy else "FAIL",
+        "message": "All systems operational" if healthy else "A database is unavailable",
+        "services": services,
+    }
+    return JSONResponse(body, status_code=200 if healthy else 503)
