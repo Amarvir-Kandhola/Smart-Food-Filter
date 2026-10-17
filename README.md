@@ -9,15 +9,15 @@ Built as a BSc Computer Science dissertation project at Cardiff University (2025
 
 ## What is not in this repo
 
-These files are too large to commit, or contain personal data, so you generate them locally:
+The databases, secrets and large generated files are not committed. Each setup step below creates one of them:
 
-| What | Size | How to get it |
+| Step | What it creates | Size |
 |---|---|---|
-| MongoDB product data | ~1.3 GB | [Step 2](#2-mongodb-product-data) |
-| TF-IDF vectors and `food_text_data.csv` | ~2.4 GB | [Step 5](#5-generate-the-recommender-files) |
-| `svd_model.pkl` | ~3 MB | [Step 5](#5-generate-the-recommender-files) |
-| Chatbot model (`qwen2-1_5b-instruct-q4_0.gguf`) | ~1 GB | [Step 4](#4-chatbot-model) |
-| `.env` (database password, JWT key) | — | [Step 3](#3-backend) |
+| [1. PostgreSQL](#1-postgresql) | `smart_food_db` database for user accounts | — |
+| [2. MongoDB product data](#2-mongodb-product-data) | Product data in MongoDB | ~1.3 GB |
+| [3. Backend](#3-backend) | `.env` file (database password, JWT key) | — |
+| [4. Chatbot model](#4-chatbot-model) | `qwen2-1_5b-instruct-q4_0.gguf` | ~1 GB |
+| [5. Recommender files](#5-generate-the-recommender-files) | TF-IDF files (`food_text_data.csv`, `tfidf_vectors.npz`, `tfidf_vectorizer.pkl`) and `svd_model.pkl` | ~2.4 GB |
 
 ## Setup
 
