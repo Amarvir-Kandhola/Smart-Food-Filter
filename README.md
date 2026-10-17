@@ -7,6 +7,20 @@ A web app that checks food products against a user's dietary preferences, allerg
 
 Built as a BSc Computer Science dissertation project at Cardiff University (2025).
 
+## Screenshots
+
+| Home | Browse |
+|---|---|
+| ![Home page](docs/screenshots/home.png) | ![Browsing products](docs/screenshots/browse.png) |
+
+| Suitability check | Recommendations |
+|---|---|
+| ![Product page with a suitability check and a trace warning](docs/screenshots/product-check.png) | ![Content-based recommendations](docs/screenshots/recommendations.png) |
+
+| Chatbot | Mobile menu |
+|---|---|
+| ![SmartFoodBot answering a question](docs/screenshots/chatbot.png) | ![Navigation menu on a phone](docs/screenshots/mobile-menu.png) |
+
 ## What is not in this repo
 
 The databases, secrets and large generated files are not committed. Each setup step below creates one of them:
