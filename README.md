@@ -7,6 +7,21 @@ A web app that checks food products against a user's dietary preferences, allerg
 
 Built as a BSc Computer Science dissertation project at Cardiff University (2025).
 
+## Demo video
+
+[![Smart Food Filter demo video: click to play](docs/demo/poster.jpg)](docs/demo/smart-food-filter-demo.mp4)
+
+A 2¾-minute captioned walkthrough (MP4, no audio). It covers:
+
+- browsing and searching products
+- the suitability check, including trace warnings and unsuitable foods
+- barcode scanning
+- similar foods
+- all five recommenders
+- the phone layout
+
+It was recorded with a sample of about 1,350 Open Food Facts products. [scripts/demo](scripts/demo) has the scripts to re-record it.
+
 ## Screenshots
 
 | Home | Browse |
