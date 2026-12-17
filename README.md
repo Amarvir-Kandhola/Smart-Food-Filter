@@ -9,7 +9,11 @@ Built as a BSc Computer Science dissertation project at Cardiff University (2025
 
 ## Demo video
 
-[![Smart Food Filter demo video: click to play](docs/demo/poster.jpg)](docs/demo/smart-food-filter-demo.mp4)
+
+
+https://github.com/user-attachments/assets/efce661e-5c5f-4d83-8059-942cc98dbec4
+
+
 
 A 2¾-minute captioned walkthrough (MP4, no audio). It covers:
 
